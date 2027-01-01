@@ -1,0 +1,122 @@
+name: Portable packages
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/portable.yml'
+      - 'src/**'
+      - 'assets/**'
+      - 'Makefile'
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/portable.yml'
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: debian:bookworm
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates curl g++ make pkg-config qt6-base-dev qt6-svg-dev qt6-wayland \
+            libssh-dev libssl-dev openssh-client python3 squashfs-tools
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test
+        run: |
+          make -j2
+          make -j2 test
+      - name: Verify the upstream AppImage runtime and assemble the image
+        run: |
+          curl -fsSL --retry 3 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 -o build/runtime-x86_64
+          echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  build/runtime-x86_64' | sha256sum -c -
+          chmod +x build/runtime-x86_64
+          bash packaging/appimage/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppImage
+          path: build/portable/*.AppImage
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-tests
+          path: |
+            build/ui
+            build/fixture
+            tests/integration.py
+          retention-days: 1
+
+  smoke:
+    needs: appimage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:bookworm-slim', 'ubuntu:24.04']
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AppImage
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable-tests
+      - name: Start on a minimal system with no Qt or libssh installed
+        run: |
+          chmod +x *.AppImage build/ui build/fixture
+          if ldconfig -p | grep -E 'libQt6|libssh\.so'; then exit 1; fi
+          QT_QPA_PLATFORM=offscreen ./Lantern-Share-x86_64.AppImage --appimage-extract-and-run --version
+      - name: Test X11, Wayland, sharing controls and OpenSSH transfers
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            xvfb xauth weston fonts-dejavu-core openssh-client python3
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          xvfb-run -a env QT_QPA_PLATFORM=xcb ./Lantern-Share-x86_64.AppImage --appimage-extract-and-run --version
+          weston --backend=headless-backend.so --socket=wayland-test --idle-time=0 &
+          compositor=$!
+          trap 'kill "$compositor" || true' EXIT
+          for n in $(seq 1 30); do
+            test ! -S "$XDG_RUNTIME_DIR/wayland-test" || break
+            sleep 0.2
+          done
+          WAYLAND_DISPLAY=wayland-test QT_QPA_PLATFORM=wayland ./Lantern-Share-x86_64.AppImage --appimage-extract-and-run --version
+          ./Lantern-Share-x86_64.AppImage --appimage-extract >/dev/null
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
+          export QT_PLUGIN_PATH="$PWD/squashfs-root/usr/plugins"
+          xvfb-run -a timeout 20 build/ui
+          python3 tests/integration.py
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 15
+    steps:
+      - name: Install build and test tools
+        run: pacman -Syu --needed --noconfirm git openssh python qt6-base qt6-svg libssh
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build release source as an unprivileged user and test installation
+        run: |
+          useradd --create-home builder
+          cp packaging/arch/PKGBUILD /home/builder/
+          cd /home/builder
+          runuser -u builder -- env MAKEFLAGS=-j2 makepkg --clean --noconfirm
+          pacman -U --noconfirm lantern-share-[0-9]*.pkg.tar.zst
+          QT_QPA_PLATFORM=offscreen /usr/bin/lantern-share --version
+          cp lantern-share-[0-9]*.pkg.tar.zst "$GITHUB_WORKSPACE/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Arch-package
+          path: lantern-share-*.pkg.tar.zst
+          if-no-files-found: error
