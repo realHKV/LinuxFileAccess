@@ -1,4 +1,5 @@
 #pragma once
+#include "firewall.h"
 #include "server.h"
 #include <QWidget>
 class QComboBox;
@@ -10,6 +11,9 @@ class QSpinBox;
 
 class Window : public QWidget {
     Server server;
+    TemporaryAccess access;
+    void stopSharing();
+    void closeEvent(QCloseEvent *event) override;
     std::function<QList<Network>()> discover;
     QList<Folder> folders;
     QList<Network> networks;

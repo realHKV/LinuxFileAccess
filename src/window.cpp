@@ -2,8 +2,11 @@
 #include "firewall.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QComboBox>
+#include <QDialog>
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -12,6 +15,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRegularExpressionValidator>
@@ -140,7 +144,7 @@ QString styles()
     return QString(R"(
         QWidget#window { background:%1; }
         QWidget { color:%3; font-size:14px; }
-        QMessageBox { background:%2; }
+        QMessageBox, QDialog#firewallDialog { background:%2; }
         QLabel { background:transparent; border:none; }
         QFrame#card, QFrame#header { background:%2; border:1px solid %5; border-radius:16px; }
         QFrame#header { border:none; border-bottom:1px solid %5; border-radius:0; }
@@ -493,7 +497,7 @@ void Window::refreshNetworks()
         auto previous = networks.value(network->currentIndex());
         int index = available.indexOf(previous);
         if (server.isListening() && index == -1) {
-            server.stop();
+            stopSharing();
             lost = true;
         }
         networks = available;
@@ -561,7 +565,7 @@ void Window::refreshState()
 void Window::toggle()
 {
     if (server.isListening())
-        server.stop();
+        stopSharing();
     else {
         QSettings().setValue("port", port->value());
         QSettings().setValue("username", username->text());
@@ -603,38 +607,137 @@ void Window::help()
     dialog.exec();
 }
 
+void Window::stopSharing()
+{
+    server.stop();
+    auto error = access.stop();
+    if (!error.isEmpty())
+        message(this, "Firewall cleanup", error);
+}
+
+void Window::closeEvent(QCloseEvent *event)
+{
+    if (changingFirewall) {
+        event->ignore();
+        message(this, "Firewall", "Finish or cancel the authentication prompt first.");
+        return;
+    }
+    stopSharing();
+    event->accept();
+}
+
 void Window::configureFirewall()
 {
-    auto rule = FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value());
+    const auto rule = FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value());
     if (!rule.port) {
         message(this, "Firewall", "Select a private Wi-Fi or Ethernet address first.");
         return;
     }
-    const bool remove = rule.recorded();
-    QMessageBox dialog(QMessageBox::Question, "Local network firewall", "", QMessageBox::NoButton, this);
-    dialog.setTextFormat(Qt::PlainText);
-    dialog.setText(remove ? "Remove this Lantern Share rule from UFW?" : "Allow connections through UFW?");
-    dialog.setInformativeText(rule.description()
-        + (remove ? "\n\nYour devices may no longer be able to connect."
-                  : "\n\nOnly approve this on a trusted network. The rule stays in effect after you quit, "
-                    "including on other networks with the same address range. Use Firewall to remove it."));
-    dialog.setDetailedText("ufw " + rule.arguments(remove).join(' '));
-    auto apply = dialog.addButton(remove ? "Remove rule" : "Allow on LAN", QMessageBox::AcceptRole);
-    auto cancel = dialog.addButton(remove ? "Keep rule" : "Skip", QMessageBox::RejectRole);
-    dialog.setDefaultButton(cancel);
-    dialog.exec();
-    if (dialog.clickedButton() != apply)
+    const bool saved = rule.recorded();
+    const bool temporary = access.running();
+    QDialog dialog(this);
+    dialog.setObjectName("firewallDialog");
+    dialog.setWindowTitle("Lantern Share · Firewall");
+    dialog.setMinimumWidth(500);
+    auto box = new QVBoxLayout(&dialog);
+    box->setSpacing(14);
+    box->setContentsMargins(24, 22, 24, 22);
+    box->addWidget(label("Local network access", 20, true));
+    auto explain = label(
+        QString("The firewall can block your phone before sign-in. This rule lets devices on %1 "
+                "reach %2 on TCP port %3 through %4. They still need your SFTP username and password.")
+            .arg(rule.subnet, rule.address)
+            .arg(rule.port)
+            .arg(rule.interface),
+        14, false, c.muted);
+    explain->setWordWrap(true);
+    box->addWidget(explain);
+    auto keep = new QCheckBox("Keep firewall access after closing");
+    keep->setChecked(saved);
+    box->addWidget(keep);
+    auto hint = label("", 13, false, c.muted);
+    hint->setWordWrap(true);
+    box->addWidget(hint);
+    box->addWidget(label("Administrator commands", 14, true));
+    auto commands = new QPlainTextEdit;
+    commands->setReadOnly(true);
+    commands->setFixedHeight(128);
+    commands->setStyleSheet("background:" + c.subtle + ";border:1px solid " + c.border
+        + ";border-radius:8px;padding:6px;font-family:monospace;font-size:12px;");
+    box->addWidget(commands);
+    auto actions = row();
+    actions->addStretch();
+    auto cancel = button(saved || temporary ? "Close" : "Skip", "add");
+    auto apply = button("", "primary");
+    actions->addWidget(cancel);
+    actions->addWidget(apply);
+    box->addLayout(actions);
+    auto update = [&] {
+        bool persist = keep->isChecked();
+        if (saved) {
+            hint->setText(persist
+                    ? "UFW keeps this rule even when sharing is off. Another program using this "
+                      "port can receive connections. Uncheck this option to remove the saved rule."
+                    : "Remove this saved rule from UFW. If sharing is on, you can allow temporary access "
+                      "again.");
+            commands->setPlainText((persist ? "Saved rule\n" : "Remove saved rule\n") + QString("ufw ")
+                + rule.arguments(!persist).join(' '));
+            apply->setText("Remove rule");
+            apply->setEnabled(!persist);
+        } else if (persist) {
+            hint->setText(
+                "Administrator approval saves a UFW rule across restarts. Other programs on this port "
+                "may be reachable on networks with the same address range. Use Firewall to remove the rule.");
+            commands->setPlainText("ufw " + rule.arguments(false).join(' '));
+            apply->setEnabled(true);
+            apply->setText("Save rule");
+        } else {
+            const auto cmds = access.commands(rule);
+            hint->setText(!server.isListening() ? "Start sharing to allow temporary access. No rule is saved."
+                                                : "Only the firewall helper runs as administrator. It uses a "
+                                                  "shell to add a temporary iptables rule, "
+                                                  "wait for Lantern Share, then remove the rule on stop, "
+                                                  "exit or loss of this network. No rule is saved.");
+            commands->setPlainText(
+                "Add while sharing\n" + cmds.first() + "\n\nRemove on stop\n" + cmds.last());
+            apply->setText(temporary ? "Remove now" : "Allow until stopped");
+            apply->setEnabled(server.isListening());
+        }
+    };
+    connect(keep, &QCheckBox::toggled, &dialog, update);
+    connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(apply, &QPushButton::clicked, &dialog, &QDialog::accept);
+    cancel->setDefault(true);
+    update();
+    if (dialog.exec() != QDialog::Accepted)
         return;
+    if (rule.description()
+        != FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value()).description())
+        return;
+    if (!saved && !keep->isChecked()) {
+        if (!server.isListening())
+            return;
+        if (temporary) {
+            auto error = access.stop();
+            if (!error.isEmpty())
+                message(this, "Firewall", error);
+        } else {
+            access.start(rule, [this](QString error) { message(this, "Firewall", error); });
+        }
+        return;
+    }
     changingFirewall = true;
     refreshState();
-    rule.apply(this, remove, [this, remove](QString error) {
+    rule.apply(this, saved, [this, saved](QString error) {
         changingFirewall = false;
         refreshState();
+        if (error.isEmpty() && access.running())
+            error = access.stop();
         if (!error.isEmpty())
             message(this, "Firewall", error);
+        else if (saved && server.isListening())
+            configureFirewall();
         else
-            message(this, "Firewall",
-                remove ? "Lantern Share’s rule was removed."
-                       : "The UFW rule was saved. Connect using SFTP (SSH) on your phone.");
+            message(this, "Firewall", saved ? "Lantern Share’s rule was removed." : "UFW saved the rule.");
     });
 }

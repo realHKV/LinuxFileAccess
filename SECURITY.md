@@ -12,7 +12,11 @@ Lantern Share is a preview for trusted devices on a private LAN. It has not unde
 
 ## Optional firewall access
 
-On UFW systems, Lantern Share requests authorization via PolicyKit to run the system UFW tool with fixed arguments. The app stays unprivileged. A rule is restricted to the selected interface, private subnet, destination address and TCP port. It stays active after exit and can apply on other networks with the same addressing. It may also allow another service that later binds that port. Remove it with **Firewall** while the same interface, address and port are selected, or use your system firewall settings. Skipping the prompt leaves UFW unchanged.
+On UFW systems the GUI stays unprivileged. Changes require desktop authorization via PolicyKit. Rules are restricted to the selected private subnet, interface, destination IPv4 address and TCP port. Skipping the prompt leaves UFW unchanged.
+
+**Temporary access** is the default. The system prompt identifies a shell. A fixed script runs iptables with separate arguments to append one uniquely marked rule to the live UFW user input chain. It waits on a pipe held by the app. When the pipe closes, the script removes the same rule. It never executes input received over the pipe. No temporary rule is written to UFW's configuration. A firewall reload can end access early. If the privileged helper itself is killed or fails during cleanup, check your firewall settings.
+
+**Keep firewall access after closing** explicitly invokes the system UFW tool to save a rule. A saved rule can apply on other networks with the same addressing. It may also allow another service that later binds that port. Remove it with **Firewall** while the same interface, address and port are selected, or use your system firewall settings.
 
 ## Folder boundaries
 

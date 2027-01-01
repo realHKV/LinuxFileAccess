@@ -5,7 +5,7 @@
 <p align="center"><strong>Open selected Linux folders in your Android file manager.</strong></p>
 <p align="center">
   <a href="https://github.com/realHKV/LinuxFileAccess/actions/workflows/linux.yml"><img src="https://github.com/realHKV/LinuxFileAccess/actions/workflows/linux.yml/badge.svg" alt="Linux build and tests"></a>
-  <a href="https://github.com/realHKV/LinuxFileAccess/releases/download/v0.1.1/Lantern-Share-x86_64.AppImage">Download AppImage</a> · <a href="#install">Install</a> · <a href="#connect-from-android">Connect</a> · <a href="#troubleshooting">Troubleshooting</a>
+  <a href="https://github.com/realHKV/LinuxFileAccess/releases/download/v0.1.2/Lantern-Share-x86_64.AppImage">Download AppImage</a> · <a href="#install">Install</a> · <a href="#connect-from-android">Connect</a> · <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@ This is an early public preview. Use it on trusted networks with files you have 
 
 ### AppImage · one file for most modern x86-64 desktops
 
-[**Download Lantern Share 0.1.1**](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.1.1/Lantern-Share-x86_64.AppImage). In your file manager, open **Properties → Permissions**, allow the file to run as a program, then double-click it. It includes Qt, the X11 and Wayland plugins, libssh and OpenSSL.
+[**Download Lantern Share 0.1.2**](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.1.2/Lantern-Share-x86_64.AppImage). In your file manager, open **Properties → Permissions**, allow the file to run as a program, then double-click it. It includes Qt, the X11 and Wayland plugins, libssh and OpenSSL.
 
 From a terminal in your download folder, the equivalent is
 
@@ -41,10 +41,10 @@ Use a desktop with glibc 2.36 or newer and Linux 5.6 or newer. If FUSE is unavai
 
 ### CachyOS and Arch Linux · pacman
 
-Download the [x86-64 Arch package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.1.1/lantern-share-0.1.1-1-x86_64.pkg.tar.zst). From the download folder, install it with
+Download the [x86-64 Arch package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.1.2/lantern-share-0.1.2-1-x86_64.pkg.tar.zst). From the download folder, install it with
 
 ```sh
-sudo pacman -U ./lantern-share-0.1.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./lantern-share-0.1.2-1-x86_64.pkg.tar.zst
 ```
 
 Pacman resolves the required system libraries and adds the menu entry. This is a standalone package distributed on GitHub. For updates, download the new release and repeat the install command with its filename. If you previously used `make install`, your local copy in `~/.local/bin` may take precedence.
@@ -112,7 +112,7 @@ Launch **Lantern Share** from your applications menu or run `~/.local/bin/lanter
 
 1. Connect both devices to the same local network. Ethernet on the PC and Wi-Fi on the phone work if they share a subnet.
 2. Select **Choose folder** or drag folders into Lantern Share. Leave **Read only** selected for browsing, streaming and downloading.
-3. Check the network and edit the username if desired. Click **Start sharing**. If UFW is enabled, choose **Allow on LAN** and authenticate in the system prompt. Use the eye button to reveal your SFTP password.
+3. Check the network and edit the username if desired. Click **Start sharing**. If UFW is enabled, choose **Allow until stopped** and authenticate in the system prompt. Use the eye button to reveal your SFTP password.
 4. In a file manager with SFTP support, add a network location and select **SFTP**. In EX File Manager, look under network storage for **SFTP (SSH)**. LAN / SMB, FTP and FTPS are different protocols. Enter the values from the window.
 
 | Field | Value |
@@ -130,7 +130,9 @@ The app remembers folder paths, the username and the port. Each launch starts wi
 
 ### Firewall and connection status
 
-The status line distinguishes a device that never reached the app from a rejected login or a completed SFTP session. With UFW installed, **Firewall** lets you request or remove access through your desktop’s authentication prompt. The rule allows the displayed TCP port from the local subnet on the selected interface to this computer's current address. It persists when sharing stops. Remove it before changing addresses, ports or networks if you no longer need it. On other firewalls, configure the equivalent rule using the system settings.
+The status line distinguishes a device that never reached the app from a rejected login or a completed SFTP session. With UFW installed, **Firewall** lets you request or remove access through your desktop’s authentication prompt. The rule allows the displayed TCP port from the local subnet on the selected interface to this computer's current address. By default the helper removes the temporary rule when sharing stops, the network disappears or the window closes. The app shows the commands before approval. The helper needs iptables and the UFW input chain.
+
+Select **Keep firewall access after closing** only if you want a persistent UFW rule. To remove a saved rule, return to **Firewall** with the same interface, address and port, uncheck the option and choose **Remove rule**. A saved rule can allow other programs using the same port even after Lantern Share closes. On other firewalls, configure the equivalent rule using the system settings.
 
 ## Troubleshooting
 
