@@ -25,3 +25,7 @@ The [PKGBUILD](arch/PKGBUILD) builds from a versioned upstream archive and tests
 For a new upstream release, update `pkgver`, reset `pkgrel` to 1 and verify the SHA-256 of the new tag archive before replacing the checksum. For packaging-only changes, increment `pkgrel`. Re-run the workflow before attaching the new package and checksum to the release.
 
 Neither format registers a persistent updater. The [GitHub releases page](https://github.com/realHKV/LinuxFileAccess/releases) is the update channel.
+
+## Publishing a preview
+
+Tag the tested application commit first. Update the Arch recipe to point to the new tag and add release notes in `packaging/notes/v<VERSION>.md` on main. Wait for both Linux and Portable packages to pass on that same commit. Run **Publish tested preview** manually from Actions on main. It checks the version and tagged source against the build, downloads only the successful main push artifacts, generates SHA-256 checksums and creates a new GitHub prerelease. It never replaces an existing release.
