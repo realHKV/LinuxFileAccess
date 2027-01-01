@@ -1,0 +1,571 @@
+#include "window.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QDragEnterEvent>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPainter>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSpinBox>
+#include <QSvgRenderer>
+#include <QVBoxLayout>
+
+namespace {
+struct Colors {
+    QString bg, surface, text, muted, border, accent, tint, subtle, line, placeholder;
+};
+const Colors light { "#f6f8fa", "#ffffff", "#172837", "#576b79", "#d9e1e6", "#007569", "#eaf6f3", "#f8fbfb",
+    "#b3c8c8", "#94a5af" };
+const Colors dark { "#131a20", "#1b252e", "#eff5fa", "#adc0cd", "#364650", "#64debf", "#1b3235", "#202e37",
+    "#476865", "#788c9a" };
+Colors c;
+
+QLabel *label(const QString &str, int size = 14, bool bold = false, QString color = { })
+{
+    auto l = new QLabel(str);
+    l->setTextFormat(Qt::PlainText);
+    l->setStyleSheet(QString("color:%1; font-size:%2px; font-weight:%3;")
+            .arg(color.isEmpty() ? c.text : color)
+            .arg(size)
+            .arg(bold ? 650 : 400));
+    return l;
+}
+
+QIcon symbol(QString name, QString color = { })
+{
+    static const QHash<QString, QString> shapes { { "plus", "M12 5v14M5 12h14" }, { "stop", "M6 6h12v12H6z" },
+        { "play", "M6 4l13 8-13 8z" }, { "key", "M14 13a5.5 5.5 0 1 0-3-3L3 18v3h4v-3h3v-2zm2-6h.1" },
+        { "eye", "M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0" },
+        { "hide", "M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 14 7" },
+        { "refresh", "M20 10a8 8 0 0 0-14-4L4 9m0-6v6h6M4 14a8 8 0 0 0 14 4l2-3m0 6v-6h-6" },
+        { "copy", "M9 9h11v12H9zM15 6V3H4v12h2" }, { "x", "M6 6l12 12M18 6L6 18" },
+        { "check", "M4 12l5 5L20 6" },
+        { "folder", "M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18" },
+        { "shield", "M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6" },
+        { "help", "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3h.01" } };
+    QString svg = QString("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
+                          "<path d='%1' fill='%2' stroke='%3' stroke-width='1.9' stroke-linecap='round' "
+                          "stroke-linejoin='round'/></svg>")
+                      .arg(shapes.value(name), (name == "play" || name == "stop") ? color : "none",
+                          color.isEmpty() ? c.muted : color);
+    QSvgRenderer renderer(svg.toUtf8());
+    QPixmap pix(48, 48);
+    pix.fill(Qt::transparent);
+    QPainter painter(&pix);
+    renderer.render(&painter);
+    return QIcon(pix);
+}
+
+QPushButton *button(const QString &text, const QString &kind, const QString &tip = { })
+{
+    auto b = new QPushButton(text);
+    b->setObjectName(kind);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setIconSize({ 18, 18 });
+    if (!tip.isEmpty()) {
+        b->setToolTip(tip);
+        b->setAccessibleName(tip);
+    }
+    if (kind == "icon")
+        b->setFixedSize(32, 32);
+    return b;
+}
+
+QPushButton *iconButton(const QString &shape, const QString &tip)
+{
+    auto b = button({ }, "icon", tip);
+    b->setIcon(symbol(shape));
+    return b;
+}
+
+QWidget *panel(const QString &name)
+{
+    auto w = new QFrame;
+    w->setObjectName(name);
+    return w;
+}
+
+QLabel *art(const QString &path, int w, int h)
+{
+    auto l = new QLabel;
+    l->setPixmap(QIcon(path).pixmap(QSize(w, h), qApp->devicePixelRatio()));
+    l->setAlignment(Qt::AlignCenter);
+    return l;
+}
+
+QHBoxLayout *row(int spacing = 8)
+{
+    auto r = new QHBoxLayout;
+    r->setSpacing(spacing);
+    return r;
+}
+
+QString newPassword()
+{
+    const QString letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    QString result;
+    for (int i = 0; i < 14; ++i)
+        result += letters.at(QRandomGenerator::system()->bounded(int(letters.size())));
+    return result;
+}
+
+void message(QWidget *parent, const QString &title, const QString &text)
+{
+    QMessageBox dialog(QMessageBox::Information, title, "", QMessageBox::Ok, parent);
+    dialog.setTextFormat(Qt::PlainText);
+    dialog.setText(text);
+    dialog.exec();
+}
+
+void copyText(QPushButton *b, const QString &text)
+{
+    QApplication::clipboard()->setText(text);
+    b->setIcon(symbol("check", c.accent));
+    QTimer::singleShot(1300, b, [b] { b->setIcon(symbol("copy")); });
+}
+
+QString styles()
+{
+    return QString(R"(
+        QWidget#window { background:%1; }
+        QWidget { color:%3; font-size:14px; }
+        QMessageBox { background:%2; }
+        QLabel { background:transparent; border:none; }
+        QFrame#card, QFrame#header { background:%2; border:1px solid %5; border-radius:16px; }
+        QFrame#header { border:none; border-bottom:1px solid %5; border-radius:0; }
+        QFrame#drop { background:%8; border:1px dashed %9; border-radius:12px; }
+        QFrame#banner { background:%7; border-radius:12px; }
+        QFrame#line { background:%5; border:none; }
+        QFrame#folderRow { border:none; border-bottom:1px solid %5; }
+        QScrollArea, QScrollArea > QWidget > QWidget { background:transparent; border:none; }
+        QPushButton { border-radius:9px; border:1px solid %5; background:%2; font-weight:600; padding:8px 14px; }
+        QPushButton:hover, QPushButton#icon:hover, QPushButton#link:hover { background:%7; }
+        QPushButton#primary { background:#00796b; color:white; padding:10px 18px; border:none; }
+        QPushButton#primary:hover { background:#006358; }
+        QPushButton#primary:disabled { background:#719c97; color:#f1f8f6; }
+        QPushButton#stop { background:#bc4249; color:white; padding:10px 18px; border:none; }
+        QPushButton#stop:hover { background:#a82a38; }
+        QPushButton#icon, QPushButton#link { background:transparent; border:none; color:%6; padding:4px; }
+        QPushButton#link { padding:8px; }
+        QPushButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox:focus { border:2px solid #30b89f; }
+        QLineEdit, QSpinBox, QComboBox { background:%8; color:%3; padding:6px 9px; border:1px solid %5; border-radius:8px; min-height:22px; }
+        QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { color:%4; }
+        QComboBox { padding-right:26px; }
+        QComboBox::drop-down { border:none; width:25px; }
+        QComboBox::down-arrow { image:url(:/chevron.svg); width:13px; height:13px; }
+        QComboBox QAbstractItemView { color:%3; background:%2; selection-background-color:#00796b; selection-color:white; }
+        QToolTip { color:%3; background:%2; border:1px solid %5; padding:6px; }
+    )")
+        .arg(c.bg, c.surface, c.text, c.muted, c.border, c.accent, c.tint, c.subtle, c.line);
+}
+}
+
+Window::Window(std::function<QList<Network>()> discover)
+    : discover(std::move(discover))
+{
+    c = palette().window().color().lightness() < 128 ? dark : light;
+    setObjectName("window");
+    setWindowTitle("Lantern Share");
+    setMinimumHeight(620);
+    setStyleSheet(styles());
+    setAcceptDrops(true);
+    resize(930, 640);
+    auto outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    auto header = panel("header");
+    auto top = new QHBoxLayout(header);
+    top->setContentsMargins(28, 18, 28, 18);
+    top->setSpacing(12);
+    top->addWidget(art(":/lantern-share.svg", 38, 38));
+    top->addWidget(label("Lantern Share", 22, true));
+    top->addStretch();
+    status = label("", 14, true, c.muted);
+    top->addWidget(status);
+    top->addSpacing(6);
+    start = button(" Start sharing", "primary");
+    start->setIcon(symbol("play", "white"));
+    start->setMinimumWidth(160);
+    top->addWidget(start);
+    outer->addWidget(header);
+
+    auto body = row(20);
+    body->setContentsMargins(26, 24, 26, 0);
+    outer->addLayout(body, 1);
+    auto left = new QVBoxLayout;
+    left->setSpacing(18);
+    body->addLayout(left, 3);
+
+    auto card = panel("card");
+    card->setMinimumWidth(450);
+    auto f = new QVBoxLayout(card);
+    f->setContentsMargins(22, 18, 22, 22);
+    f->setSpacing(14);
+    auto title = row();
+    heading = label("Shared folders", 18, true);
+    title->addWidget(heading);
+    title->addStretch();
+    add = button(" Add folder", "add");
+    add->setIcon(symbol("plus", c.accent));
+    title->addWidget(add);
+    f->addLayout(title);
+
+    empty = panel("drop");
+    auto drop = new QVBoxLayout(empty);
+    drop->setSpacing(6);
+    drop->addStretch();
+    drop->addWidget(art(":/folder.svg", 156, 104));
+    drop->addWidget(label("Drop folders here", 17, true), 0, Qt::AlignCenter);
+    drop->addWidget(
+        label("Only the folders you select will be shared.", 13, false, c.muted), 0, Qt::AlignCenter);
+    drop->addSpacing(10);
+    auto chooseButton = button(" Choose folder", "add");
+    chooseButton->setIcon(symbol("plus", c.accent));
+    drop->addWidget(chooseButton, 0, Qt::AlignCenter);
+    drop->addStretch();
+    f->addWidget(empty, 1);
+    items = new QScrollArea;
+    items->setWidgetResizable(true);
+    items->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    f->addWidget(items, 1);
+    left->addWidget(card, 1);
+
+    auto security = panel("card");
+    auto securityBox = new QVBoxLayout(security);
+    securityBox->setContentsMargins(22, 17, 18, 18);
+    securityBox->setSpacing(10);
+    auto keyTitle = row();
+    auto key = new QLabel;
+    key->setPixmap(symbol("key", c.accent).pixmap(20));
+    keyTitle->addWidget(key);
+    keyTitle->addWidget(label("Access password", 17, true), 1);
+    securityBox->addLayout(keyTitle);
+    auto passRow = row(4);
+    password = new QLineEdit(newPassword());
+    password->setObjectName("accessPassword");
+    password->setAccessibleName("Access password");
+    password->setMaxLength(128);
+    password->setEchoMode(QLineEdit::Password);
+    password->setMinimumWidth(170);
+    password->setStyleSheet("font-size:16px; padding:8px 10px");
+    passRow->addWidget(password, 1);
+    showPassword = iconButton("eye", "Show password");
+    showPassword->setCheckable(true);
+    generate = iconButton("refresh", "Generate a new password");
+    passRow->addWidget(showPassword);
+    passRow->addWidget(generate);
+    securityBox->addLayout(passRow);
+    accessHint = label("", 13, false, c.muted);
+    accessHint->setWordWrap(true);
+    securityBox->addWidget(accessHint);
+    left->addWidget(security);
+
+    auto right = panel("card");
+    right->setMinimumWidth(338);
+    body->addWidget(right, 2);
+    auto details = new QVBoxLayout(right);
+    details->setContentsMargins(20, 20, 20, 16);
+    details->setSpacing(11);
+    auto banner = panel("banner");
+    auto image = new QVBoxLayout(banner);
+    image->setContentsMargins(0, 6, 0, 6);
+    image->addWidget(art(":/devices.svg", 260, 115));
+    details->addWidget(banner);
+    details->addSpacing(2);
+    details->addWidget(label("Connect from Android", 18, true));
+    auto intro
+        = label("On the same network, add an SFTP connection in your file manager.", 14, false, c.muted);
+    intro->setWordWrap(true);
+    details->addWidget(intro);
+    details->addStretch();
+    auto form = new QGridLayout;
+    form->setHorizontalSpacing(8);
+    form->setVerticalSpacing(8);
+    form->setColumnStretch(1, 1);
+    int index = 0;
+    for (auto name : { "Network", "Host", "Port", "Username" }) {
+        form->addWidget(label(name, 14, false, c.muted), index++, 0);
+    }
+    network = new QComboBox;
+    network->setAccessibleName("Local network");
+    network->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    network->setMinimumWidth(155);
+    network->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    form->addWidget(network, 0, 1, 1, 2);
+    host = label("", 15, true);
+    host->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addWidget(host, 1, 1);
+    copyHost = iconButton("copy", "Copy host address");
+    form->addWidget(copyHost, 1, 2);
+    port = new QSpinBox;
+    port->setAccessibleName("SFTP port");
+    port->setRange(1024, 65535);
+    port->setValue(QSettings().value("port", 2222).toInt());
+    port->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    port->setMaximumWidth(86);
+    form->addWidget(port, 2, 1);
+    form->addWidget(label("share", 15, true), 3, 1);
+    auto copyUser = iconButton("copy", "Copy username");
+    form->addWidget(copyUser, 3, 2);
+    details->addLayout(form);
+    details->addWidget(label("Use the access password shown on the left.", 13, false, c.muted));
+    details->addStretch();
+    auto helpButton = button(" Connection help", "link");
+    helpButton->setIcon(symbol("help", c.accent));
+    details->addWidget(helpButton, 0, Qt::AlignHCenter);
+    auto footer = row();
+    footer->setContentsMargins(30, 15, 30, 17);
+    auto shield = new QLabel;
+    shield->setPixmap(symbol("shield", c.accent).pixmap(18));
+    footer->addWidget(shield);
+    note = label("", 13, false, c.muted);
+    footer->addWidget(note, 1);
+    outer->addLayout(footer);
+
+    connect(start, &QPushButton::clicked, this, &Window::toggle);
+    connect(chooseButton, &QPushButton::clicked, this, &Window::choose);
+    connect(add, &QPushButton::clicked, this, &Window::choose);
+    connect(showPassword, &QPushButton::toggled, this, [this](bool show) {
+        password->setEchoMode(show ? QLineEdit::Normal : QLineEdit::Password);
+        showPassword->setIcon(symbol(show ? "hide" : "eye"));
+        showPassword->setToolTip(show ? "Hide password" : "Show password");
+        showPassword->setAccessibleName(showPassword->toolTip());
+    });
+    connect(generate, &QPushButton::clicked, this, [this] {
+        password->setText(newPassword());
+        showPassword->setChecked(true);
+    });
+    connect(copyHost, &QPushButton::clicked, this, [this] { copyText(copyHost, host->text()); });
+    connect(copyUser, &QPushButton::clicked, this, [copyUser] { copyText(copyUser, "share"); });
+    connect(helpButton, &QPushButton::clicked, this, &Window::help);
+    connect(password, &QLineEdit::textChanged, this, &Window::refreshState);
+    connect(network, &QComboBox::currentIndexChanged, this, &Window::refreshState);
+    connect(&timer, &QTimer::timeout, this, &Window::refreshNetworks);
+    for (auto path : QSettings().value("folders").toStringList())
+        folders.append({ path });
+    renderFolders();
+    refreshNetworks();
+    timer.start(2000);
+}
+
+void Window::choose()
+{
+    auto path = QFileDialog::getExistingDirectory(this, "Choose a folder to share", QDir::homePath());
+    if (!path.isEmpty())
+        addFolders({ path });
+}
+
+void Window::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!server.isListening() && event->mimeData()->hasUrls())
+        event->acceptProposedAction();
+}
+
+void Window::dropEvent(QDropEvent *event)
+{
+    if (server.isListening())
+        return;
+    QStringList paths;
+    for (auto url : event->mimeData()->urls()) {
+        if (url.isLocalFile())
+            paths << url.toLocalFile();
+    }
+    if (paths.isEmpty())
+        return;
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    addFolders(paths);
+}
+
+void Window::addFolders(const QStringList &paths)
+{
+    for (const auto &path : paths) {
+        Folder folder { QFileInfo(path).canonicalFilePath() };
+        const auto error = validateFolder(folder, folders);
+        if (!error.isEmpty())
+            message(this, "Can’t add folder", path + "\n\n" + error);
+        else
+            folders.append(folder);
+    }
+    renderFolders();
+}
+
+void Window::renderFolders()
+{
+    bool live = server.isListening();
+    add->setVisible(!folders.isEmpty() && !live);
+    heading->setText(
+        folders.isEmpty() ? "Shared folders" : QString("Shared folders  ·  %1").arg(folders.size()));
+    empty->setVisible(folders.isEmpty());
+    items->setVisible(!folders.isEmpty());
+    if (auto old = items->takeWidget())
+        old->deleteLater();
+    auto content = new QWidget;
+    auto list = new QVBoxLayout(content);
+    list->setContentsMargins(0, 0, 0, 0);
+    list->setSpacing(0);
+    QStringList paths;
+    for (int i = 0; i < folders.size(); ++i) {
+        const auto &folder = folders.at(i);
+        paths << folder.path;
+        auto line = panel("folderRow");
+        auto layout = new QHBoxLayout(line);
+        layout->setContentsMargins(0, 13, 0, 13);
+        layout->setSpacing(9);
+        auto icon = new QLabel;
+        icon->setPixmap(symbol("folder", c.accent).pixmap(24));
+        layout->addWidget(icon);
+        auto texts = new QVBoxLayout;
+        texts->setSpacing(4);
+        auto name = label("", 15, true);
+        name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto path = label("", 12, false, c.muted);
+        path->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        name->setText(name->fontMetrics().elidedText(folder.name(), Qt::ElideMiddle, 185));
+        path->setText(path->fontMetrics().elidedText(folder.path, Qt::ElideMiddle, 185));
+        name->setToolTip(folder.path.toHtmlEscaped());
+        path->setToolTip(folder.path.toHtmlEscaped());
+        texts->addWidget(name);
+        texts->addWidget(path);
+        layout->addLayout(texts, 1);
+        auto mode = new QComboBox;
+        mode->setMinimumWidth(137);
+        mode->setAccessibleName("Access to " + folder.name());
+        mode->addItems({ "Read only", "Read & write" });
+        mode->setCurrentIndex(folder.writable ? 1 : 0);
+        mode->setEnabled(!live);
+        layout->addWidget(mode);
+        connect(mode, &QComboBox::currentIndexChanged, this, [this, i](int value) {
+            folders[i].writable = value == 1;
+            refreshState();
+        });
+        if (!live) {
+            auto remove = iconButton("x", "Stop including " + folder.name());
+            layout->addWidget(remove);
+            connect(remove, &QPushButton::clicked, this, [this, i] {
+                folders.removeAt(i);
+                renderFolders();
+            });
+        }
+        list->addWidget(line);
+    }
+    QSettings().setValue("folders", paths);
+    list->addStretch();
+    items->setWidget(content);
+    refreshState();
+}
+
+void Window::refreshNetworks()
+{
+    auto available = discover();
+    bool lost = false;
+    if (networks != available || !network->count()) {
+        auto previous = networks.value(network->currentIndex());
+        int index = available.indexOf(previous);
+        if (server.isListening() && index == -1) {
+            server.stop();
+            lost = true;
+        }
+        networks = available;
+        QSignalBlocker blocker(network);
+        network->clear();
+        if (networks.isEmpty())
+            network->addItem("No local network");
+        for (auto &net : networks) {
+            const bool multiple = std::count_if(networks.begin(), networks.end(), [&](const Network &n) {
+                return n.interface == net.interface;
+            }) > 1;
+            network->addItem(multiple ? net.address.toString() : net.interface);
+            network->setItemData(
+                network->count() - 1, net.interface + " · " + net.address.toString(), Qt::ToolTipRole);
+        }
+        network->setCurrentIndex(std::max(0, index));
+    }
+    if (lost) {
+        renderFolders();
+        message(this, "Sharing stopped",
+            "The selected network is no longer available. Check the address before starting again.");
+    }
+    refreshState();
+}
+
+void Window::refreshState()
+{
+    bool live = server.isListening();
+    bool valid = password->text().size() >= 10 && !password->text().trimmed().isEmpty();
+    const auto net = networks.value(network->currentIndex());
+    host->setText(net.address.isNull() ? "Unavailable" : net.address.toString());
+    copyHost->setEnabled(!net.address.isNull());
+    network->setEnabled(!live && !networks.isEmpty());
+    port->setReadOnly(live);
+    password->setReadOnly(live);
+    generate->setEnabled(!live);
+    accessHint->setText(live ? "Stop sharing to change your password or folders."
+            : valid          ? "Use this password or set your own. It resets when you quit."
+                             : "Enter a password with at least 10 characters.");
+    start->setEnabled(live || (!folders.isEmpty() && valid && !net.address.isNull()));
+    status->setText(live ? "●  Sharing on" : "●  Sharing off");
+    status->setStyleSheet("font-weight:600; color:" + (live ? c.accent : c.muted));
+    auto kind = live ? "stop" : "primary";
+    if (start->objectName() != kind) {
+        start->setObjectName(kind);
+        start->setText(live ? " Stop sharing" : " Start sharing");
+        start->setIcon(symbol(live ? "stop" : "play", "white"));
+        start->style()->unpolish(start);
+        start->style()->polish(start);
+    }
+    if (live) {
+        int n = server.active();
+        note->setText(QString("%1 active %2  ·  Closing Lantern Share disconnects all devices.")
+                .arg(n)
+                .arg(n == 1 ? "connection" : "connections"));
+    } else if (networks.isEmpty())
+        note->setText("Connect to a private Wi-Fi or Ethernet network to start sharing.");
+    else if (std::any_of(folders.begin(), folders.end(), [](auto &f) { return f.writable; }))
+        note->setText("Read & write lets connected devices add, change and delete files in those folders.");
+    else
+        note->setText("Local network only   ·   Encrypted transfers   ·   New folders are read-only");
+}
+
+void Window::toggle()
+{
+    if (server.isListening())
+        server.stop();
+    else {
+        QSettings().setValue("port", port->value());
+        const auto error = server.start(
+            networks.value(network->currentIndex()), port->value(), password->text().toUtf8(), folders);
+        if (!error.isEmpty())
+            message(this, "Couldn’t start sharing", error);
+    }
+    renderFolders();
+}
+
+void Window::help()
+{
+    QString text = "1. Select folders and start sharing. Keep this window open.\n\n"
+                   "2. On Android, open a file manager with SFTP support. Add a network location and choose "
+                   "SFTP (SSH).\n\n"
+                   "3. Enter the host, port, username and access password from Lantern Share. Use / for the "
+                   "starting path.\n\n"
+                   "4. Compare the server fingerprint before accepting the first connection.\n\n";
+    text += server.isListening() ? server.fingerprint : "Start sharing to see the fingerprint.";
+    text += "\n\nIf the connection fails, check both devices are on the same subnet, the correct network is "
+            "selected, "
+            "and your firewall allows the selected TCP port from your LAN. Guest Wi-Fi may block device "
+            "connections.";
+    QMessageBox dialog(QMessageBox::Information, "Connect from Android", "", QMessageBox::Ok, this);
+    dialog.setTextFormat(Qt::PlainText);
+    dialog.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    dialog.setText(text);
+    dialog.exec();
+}

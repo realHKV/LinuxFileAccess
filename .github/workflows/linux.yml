@@ -1,0 +1,34 @@
+name: Linux
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'debian:bookworm', 'fedora:latest', 'archlinux:base']
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install dependencies
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates g++ make pkg-config qt6-base-dev qt6-svg-dev libssh-dev libssl-dev openssh-client python3 desktop-file-utils
+          elif command -v dnf >/dev/null; then
+            dnf install -y git gcc-c++ make pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel libssh-devel openssl-devel openssh-clients python3 desktop-file-utils
+          else
+            pacman -Syu --needed --noconfirm git gcc make pkgconf qt6-base qt6-svg libssh openssl openssh python desktop-file-utils
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile, test and stage installation
+        run: |
+          make -j2
+          make -j2 test
+          make install DESTDIR="$PWD/build/stage" PREFIX=/usr
+          desktop-file-validate build/stage/usr/share/applications/lantern-share.desktop

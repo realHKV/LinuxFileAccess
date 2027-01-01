@@ -1,0 +1,5 @@
+BasedOnStyle: WebKit
+ColumnLimit: 110
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: InlineOnly
+SortIncludes: CaseSensitive

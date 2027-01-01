@@ -1,0 +1,110 @@
+<p align="center">
+  <img src="assets/lantern-share.svg" width="80" alt="">
+</p>
+<h1 align="center">Lantern Share</h1>
+<p align="center"><strong>Open selected Linux folders in your Android file manager.</strong></p>
+<p align="center">
+  <a href="https://github.com/realHKV/LinuxFileAccess/actions/workflows/linux.yml"><img src="https://github.com/realHKV/LinuxFileAccess/actions/workflows/linux.yml/badge.svg" alt="Linux build and tests"></a>
+  <a href="#install">Install</a> · <a href="#connect-from-android">Connect</a> · <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/folders-dark.png">
+    <img src="docs/folders.png" width="930" alt="Lantern Share showing three read-only folders, a masked password and example SFTP connection details">
+  </picture>
+</p>
+
+Lantern Share is a native Qt 6 desktop app for sharing folders over SFTP on a trusted local network. Drag folders into the window, choose permissions and start sharing. Your phone sees the folders together at `/`. Closing the app ends the session.
+
+- **Read-only by default.** Allow uploads, edits and deletions separately for each folder.
+- **A separate password.** Use the generated password or choose your own. Your Linux login stays private.
+- **No background service.** Runs as your desktop user. Leaves the system SSH server and firewall settings alone.
+- **Local connections.** Select the network interface and port. Check the host fingerprint in **Connection help**.
+
+This is an early public preview. Use it on trusted networks with files you have backed up. SFTP-capable clients on other platforms can connect too.
+
+## Install
+
+Build from source with a C++20 compiler, Qt 6.4 or newer, libssh with server support, OpenSSL, GNU Make and a Linux kernel with `openat2` (5.6+). Install the dependencies for your distribution first.
+
+<details open>
+<summary><strong>CachyOS / Arch Linux</strong></summary>
+
+```sh
+sudo pacman -S --needed git gcc make pkgconf qt6-base qt6-svg libssh openssl
+```
+</details>
+
+<details>
+<summary><strong>Debian / Ubuntu</strong></summary>
+
+```sh
+sudo apt update
+sudo apt install git g++ make pkg-config qt6-base-dev qt6-svg-dev libssh-dev libssl-dev
+```
+</details>
+
+<details>
+<summary><strong>Fedora</strong></summary>
+
+```sh
+sudo dnf install git gcc-c++ make pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel libssh-devel openssl-devel
+```
+</details>
+
+Then build and install for your user.
+
+```sh
+git clone https://github.com/realHKV/LinuxFileAccess.git
+cd LinuxFileAccess
+make -j2
+make install
+```
+
+Launch **Lantern Share** from your applications menu or run `~/.local/bin/lantern-share`. To try it before installing, run `./build/lantern-share`. On Wayland, install your distribution’s Qt 6 Wayland platform plugin if needed.
+
+## Connect from Android
+
+1. Connect both devices to the same local network. Ethernet on the PC and Wi-Fi on the phone work if they share a subnet.
+2. Select **Choose folder** or drag folders into Lantern Share. Leave **Read only** selected for browsing, streaming and downloading.
+3. Check the network, then click **Start sharing**. Use the eye button to reveal the password.
+4. In a file manager with SFTP support, add a network location and select **SFTP**. Enter the values from the window.
+
+| Field | Value |
+| --- | --- |
+| Host | The Linux PC’s displayed IPv4 address |
+| Port | `2222` by default |
+| Username | `share` |
+| Password | The app’s access password |
+| Starting directory | `/` |
+
+5. Check the SHA-256 host fingerprint against **Connection help** before trusting the first connection. If it differs, cancel and check the host and port.
+6. Open a folder. Click **Stop sharing** when finished or before changing access.
+
+The app remembers folder paths and the port. Each launch starts with sharing off, a fresh password and read-only permissions. Update any password saved by your phone after restarting the app.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Start button disabled | Select a folder and a private IPv4 network. Use at least 10 characters for a custom password. |
+| Phone times out | Check the interface and subnet. Guest Wi-Fi, VPNs, client isolation or a firewall can interfere. If needed, allow the selected TCP port from your LAN only. |
+| Login fails | Choose SFTP, use `share` and check for a saved password from a previous session. |
+| Upload fails | Stop sharing, enable **Read & write** for the target and restart. Check local permissions and free space. |
+| Folder missing | Use unique folder names and avoid overlapping selections. Select mounted drives directly. |
+| Port in use | Change the port in the desktop app and enter the same number on the phone. |
+
+## Scope and safety
+
+Only private IPv4 networks are listed. The server binds to the selected address and filters clients by subnet. Do not forward the port to the internet. Anyone on that subnet with the password has the same access. **Read & write** can permanently overwrite or delete files. Use a dedicated incoming folder when possible.
+
+Hidden entries, symlinks, multiply linked regular files, special files and nested mounts are skipped. Remote permission changes, timestamp preservation and cross-folder renames are unsupported. See [security and implementation notes](SECURITY.md) for limitations.
+
+## Development
+
+`make test` runs the Qt interface offscreen and exercises the SFTP service with OpenSSH on loopback. It requires Python 3, the OpenSSH client and a working loopback interface. Tests use temporary folders and credentials. `make screenshots` regenerates the light and dark screenshots using sample paths and a fictional network configuration.
+
+Packagers can stage the executable, desktop entry and scalable icon with `make install PREFIX=/usr DESTDIR="$PWD/build/stage"`.
+
+No open-source license has been selected for this project.

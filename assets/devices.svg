@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 124">
+ <defs>
+  <linearGradient id="screen" x2=".8" y2="1"><stop stop-color="#b6f4dc"/><stop offset="1" stop-color="#54c9b8"/></linearGradient>
+  <linearGradient id="frame" x2=".8" y2="1"><stop stop-color="#275566"/><stop offset="1" stop-color="#122d3c"/></linearGradient>
+  <linearGradient id="folder" x2=".35" y2="1"><stop stop-color="#ffe596"/><stop offset="1" stop-color="#ffb94c"/></linearGradient>
+ </defs>
+ <ellipse cx="139" cy="113" rx="115" ry="6" fill="#188f7b" opacity=".13"/>
+ <circle cx="94" cy="69" r="55" fill="#73d4b9" opacity=".16"/>
+ <circle cx="211" cy="70" r="44" fill="#73d4b9" opacity=".16"/>
+ <g fill="none" stroke-width="2.5" stroke-linecap="round">
+  <path d="M28 53h9m-4-5v10M250 79h9m-4-5v10M66 13v6m-3-3h6" stroke="#f5af42"/>
+  <path d="M168 18q17-15 34 0m-28 6q11-10 22 0m-16 6q5-5 10 0" stroke="#15ab97" stroke-width="4"/>
+  <path d="M153 67h37q11 0 11-11V44" stroke="#1ba68b" stroke-dasharray="3 6"/>
+ </g>
+ <rect x="47" y="31" width="112" height="76" rx="7" fill="url(#frame)"/>
+ <rect x="52" y="36" width="102" height="64" rx="3" fill="url(#screen)"/>
+ <path d="M52 83l86-47h16v64H52" fill="#fff" opacity=".12"/>
+ <path d="M34 104h138q-3 9-12 9H46q-9 0-12-9" fill="#527986"/>
+ <path d="M34 104h138l-2 4H36" fill="#88abb7"/>
+ <path d="M90 104h26l-2 3H92" fill="#294e59"/>
+ <rect x="189" y="39" width="43" height="75" rx="8" fill="url(#frame)"/>
+ <rect x="193" y="43" width="35" height="67" rx="5" fill="url(#screen)"/>
+ <rect x="204" y="42" width="13" height="4" rx="2" fill="#18434d"/>
+ <rect x="204" y="105" width="13" height="2" rx="1" fill="#18434d"/>
+ <g id="icon">
+  <path d="M81 55q0-4 4-4h12l5 5h19q4 0 4 4v21q0 4-4 4H85q-4 0-4-4" fill="#e69a36"/>
+  <rect x="85" y="59" width="36" height="19" rx="2" fill="#fffaf0"/>
+  <path d="M79 66q0-3 4-3h40q4 0 4 3l-2 16q0 4-4 4H85q-4 0-4-4" fill="url(#folder)"/>
+ </g>
+ <use href="#icon" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#icon" transform="translate(161 43) scale(.48)"/>
+ <circle cx="239" cy="29" r="3" fill="#5dc9a5"/><circle cx="24" cy="87" r="3" fill="#5dc9a5"/>
+</svg>

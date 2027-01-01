@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lantern Share
+Comment=Share selected folders over SFTP on your local network
+Exec=lantern-share
+Icon=lantern-share
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=Android;SFTP;LAN;WiFi;Folders;
+StartupNotify=true

@@ -1,0 +1,36 @@
+#pragma once
+#include "server.h"
+#include <QWidget>
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QScrollArea;
+class QSpinBox;
+
+class Window : public QWidget {
+    Server server;
+    std::function<QList<Network>()> discover;
+    QList<Folder> folders;
+    QList<Network> networks;
+    QComboBox *network;
+    QSpinBox *port;
+    QLineEdit *password;
+    QLabel *status, *host, *note, *heading, *accessHint;
+    QPushButton *start, *add, *generate, *showPassword, *copyHost;
+    QScrollArea *items;
+    QWidget *empty;
+    QTimer timer;
+    void refreshNetworks();
+    void refreshState();
+    void renderFolders();
+    void toggle();
+    void choose();
+    void addFolders(const QStringList &paths);
+    void help();
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
+public:
+    explicit Window(std::function<QList<Network>()> discover = localNetworks);
+};
