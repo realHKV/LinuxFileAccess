@@ -1,14 +1,14 @@
 pkgname=lantern-share
-pkgver=0.1.2
+pkgver=0.2.0
 pkgrel=1
-pkgdesc='Share selected Linux folders over SFTP on a local network'
+pkgdesc='Share selected Linux folders over SMB on your local network'
 arch=('x86_64')
 url='https://github.com/realHKV/LinuxFileAccess'
 license=('LicenseRef-Unknown')
-depends=('glibc' 'libgcc' 'libstdc++' 'libssh' 'openssl' 'qt6-base' 'qt6-svg')
-checkdepends=('openssh' 'python')
+depends=('glibc' 'libgcc' 'libstdc++' 'samba' 'polkit' 'python' 'qt6-base' 'qt6-svg')
+optdepends=('avahi: multicast DNS discovery' 'ufw: optional temporary firewall access')
 source=("$pkgname-$pkgver.tar.gz::https://codeload.github.com/realHKV/LinuxFileAccess/tar.gz/refs/tags/v$pkgver")
-sha256sums=('904e8052cd1858b3e257d92f41cc20af8ab9c2c004366ba69a2f29d692880b1b')
+sha256sums=('63f66713b901fecd9945fe06e113f0eca8eaa311941590723c7c85cabfbb9840')
 
 build() {
     cd "LinuxFileAccess-$pkgver"
