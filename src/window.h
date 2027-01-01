@@ -1,27 +1,25 @@
 #pragma once
-#include "firewall.h"
-#include "server.h"
+#include "smb.h"
+#include <QTimer>
 #include <QWidget>
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
 class QScrollArea;
-class QSpinBox;
 
 class Window : public QWidget {
-    Server server;
-    TemporaryAccess access;
+    SmbSession smb;
+    void startSharing();
     void stopSharing();
     void closeEvent(QCloseEvent *event) override;
     std::function<QList<Network>()> discover;
     QList<Folder> folders;
     QList<Network> networks;
     QComboBox *network;
-    QSpinBox *port;
     QLineEdit *username, *password;
-    QLabel *status, *host, *note, *heading, *accessHint;
-    QPushButton *firewall, *start, *add, *generate, *showPassword, *copyHost;
+    QLabel *lanName, *status, *host, *note, *heading, *accessHint;
+    QPushButton *start, *add, *generate, *showPassword, *copyHost;
     QScrollArea *items;
     QWidget *empty;
     QTimer timer;
@@ -32,11 +30,10 @@ class Window : public QWidget {
     void choose();
     void addFolders(const QStringList &paths);
     void help();
-    void configureFirewall();
-    bool changingFirewall = false;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
 public:
+    bool checkSetup(std::function<QStringList()> missing = SmbSession::missingPrograms);
     explicit Window(std::function<QList<Network>()> discover = localNetworks);
 };

@@ -2,5 +2,6 @@
 <file>lantern-share.svg</file>
 <file>folder.svg</file>
 <file>devices.svg</file>
+<file alias="smb_session.py">../src/smb_session.py</file>
 <file>chevron.svg</file>
 </qresource></RCC>

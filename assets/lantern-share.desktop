@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Lantern Share
-Comment=Share selected folders over SFTP on your local network
+Comment=Share selected folders over SMB on your local network
 Exec=lantern-share
 Icon=lantern-share
 Terminal=false
 Categories=Network;FileTransfer;
-Keywords=Android;SFTP;LAN;WiFi;Folders;
+Keywords=SMB;Samba;LAN;WiFi;Folders;File sharing;
 StartupNotify=true

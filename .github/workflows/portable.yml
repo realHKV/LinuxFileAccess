@@ -27,7 +27,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             git ca-certificates curl g++ make pkg-config qt6-base-dev qt6-svg-dev qt6-wayland \
-            libssh-dev libssl-dev openssh-client python3 squashfs-tools
+            python3 squashfs-tools
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -49,10 +49,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: portable-tests
-          path: |
-            build/ui
-            build/fixture
-            tests/integration.py
+          path: build/ui
           retention-days: 1
 
   smoke:
@@ -71,16 +68,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: portable-tests
-      - name: Start on a minimal system with no Qt or libssh installed
+      - name: Start on a minimal system without system Qt
         run: |
-          chmod +x *.AppImage build/ui build/fixture
-          if ldconfig -p | grep -E 'libQt6|libssh\.so'; then exit 1; fi
+          chmod +x *.AppImage ui
+          if ldconfig -p | grep -E 'libQt6'; then exit 1; fi
           QT_QPA_PLATFORM=offscreen ./Lantern-Share-x86_64.AppImage --appimage-extract-and-run --version
-      - name: Test X11, Wayland, sharing controls and OpenSSH transfers
+      - name: Test X11, Wayland and LAN sharing controls
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            xvfb xauth weston fonts-dejavu-core openssh-client python3
+            xvfb xauth weston fonts-dejavu-core
           export XDG_RUNTIME_DIR=$(mktemp -d)
           xvfb-run -a env QT_QPA_PLATFORM=xcb ./Lantern-Share-x86_64.AppImage --appimage-extract-and-run --version
           weston --backend=headless-backend.so --socket=wayland-test --idle-time=0 &
@@ -94,8 +91,7 @@ jobs:
           ./Lantern-Share-x86_64.AppImage --appimage-extract >/dev/null
           export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
           export QT_PLUGIN_PATH="$PWD/squashfs-root/usr/plugins"
-          xvfb-run -a timeout 20 build/ui
-          python3 tests/integration.py
+          xvfb-run -a timeout 20 ./ui
 
   arch:
     runs-on: ubuntu-latest
@@ -103,7 +99,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Install build and test tools
-        run: pacman -Syu --needed --noconfirm git openssh python qt6-base qt6-svg libssh
+        run: pacman -Syu --needed --noconfirm git python qt6-base qt6-svg samba polkit
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -114,6 +110,7 @@ jobs:
           cd /home/builder
           runuser -u builder -- env MAKEFLAGS=-j2 makepkg --clean --noconfirm
           pacman -U --noconfirm lantern-share-[0-9]*.pkg.tar.zst
+          for tool in smbd nmbd smbpasswd pkexec python3; do command -v "$tool"; done
           QT_QPA_PLATFORM=offscreen /usr/bin/lantern-share --version
           cp lantern-share-[0-9]*.pkg.tar.zst "$GITHUB_WORKSPACE/"
       - uses: actions/upload-artifact@v4

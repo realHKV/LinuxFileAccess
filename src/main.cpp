@@ -10,15 +10,17 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName("lantern-share");
     QApplication::setApplicationDisplayName("Lantern Share");
-    QApplication::setApplicationVersion("0.1.2");
+    QApplication::setApplicationVersion("0.2.0");
     QCommandLineParser parser;
-    parser.setApplicationDescription("Share selected Linux folders over SFTP on your local network.");
+    parser.setApplicationDescription("Share selected Linux folders over SMB on your local network.");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.process(app);
     QApplication::setDesktopFileName("lantern-share");
     QApplication::setWindowIcon(QIcon(":/lantern-share.svg"));
     Window window;
+    if (!window.checkSetup())
+        return 0;
     window.show();
     return app.exec();
 }

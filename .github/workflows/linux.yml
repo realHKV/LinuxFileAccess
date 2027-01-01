@@ -25,11 +25,11 @@ jobs:
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates tar gzip g++ make pkg-config qt6-base-dev qt6-svg-dev libssh-dev libssl-dev openssh-client python3 desktop-file-utils
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates tar gzip dpkg-dev g++ make pkg-config qt6-base-dev qt6-svg-dev python3 desktop-file-utils
           elif command -v dnf >/dev/null; then
-            dnf install -y tar gzip git gcc-c++ make pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel libssh-devel openssl-devel openssh-clients python3 desktop-file-utils
+            dnf install -y tar gzip rpm-build git gcc-c++ make pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel python3 desktop-file-utils
           else
-            pacman -Syu --needed --noconfirm git gcc make pkgconf qt6-base qt6-svg libssh openssl openssh python desktop-file-utils
+            pacman -Syu --needed --noconfirm git gcc make pkgconf qt6-base qt6-svg python desktop-file-utils
           fi
       - uses: actions/checkout@v4
         with:
@@ -40,6 +40,9 @@ jobs:
           make -j2 test
           make install DESTDIR="$PWD/build/stage" PREFIX=/usr
           desktop-file-validate build/stage/usr/share/applications/lantern-share.desktop
+      - name: Build and install native package with runtime dependencies
+        if: matrix.target != 'arch'
+        run: bash packaging/native.sh "${{ matrix.target }}"
       - name: Bundle tested executable and desktop files
         run: |
           name=lantern-share-${{ matrix.target }}-x86_64
@@ -52,5 +55,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: lantern-share-${{ matrix.target }}-x86_64
-          path: build/*.tar.gz
+          path: |
+            build/*.tar.gz
+            build/*.deb
+            build/*.rpm
           if-no-files-found: error

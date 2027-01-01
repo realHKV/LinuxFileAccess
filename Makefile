@@ -1,15 +1,15 @@
 CXX ?= g++
 PREFIX ?= $(HOME)/.local
-PKGS := Qt6Widgets Qt6Network Qt6Svg libssh libcrypto
-CPPFLAGS += -Isrc -DWITH_SERVER $(shell pkg-config --cflags $(PKGS))
+PKGS := Qt6Widgets Qt6DBus Qt6Network Qt6Svg
+CPPFLAGS += -Isrc $(shell pkg-config --cflags $(PKGS))
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++20 -Wall -Wextra -fPIC -pthread -MMD -MP
 LDLIBS += $(shell pkg-config --libs $(PKGS)) -pthread
-CORE := build/firewall.o build/server.o build/share.o
+CORE := build/smb.o build/share.o
 APP := build/lantern-share
 RCC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
 
-.PHONY: all clean install test
+.PHONY: all clean install test test-smb
 all: $(APP)
 
 build:
@@ -18,7 +18,7 @@ build:
 build/%.o: src/%.cpp | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
-build/resources.cpp: assets/assets.qrc $(wildcard assets/*.svg) | build
+build/resources.cpp: assets/assets.qrc src/smb_session.py $(wildcard assets/*.svg) | build
 	$(RCC) $< -o $@
 
 build/resources.o: build/resources.cpp
@@ -27,12 +27,12 @@ build/resources.o: build/resources.cpp
 $(APP): $(CORE) build/main.o build/window.o build/resources.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-build/fixture: tests/fixture.cpp $(CORE)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE) $(LDFLAGS) $(LDLIBS) -o $@
-
-test: build/fixture build/ui
+test: build/ui
 	QT_QPA_PLATFORM=offscreen timeout 15 build/ui
-	python3 tests/integration.py
+	python3 -B tests/validation.py
+
+test-smb:
+	tests/smb-netns.sh
 
 install: $(APP)
 	install -Dm755 $(APP) $(DESTDIR)$(PREFIX)/bin/lantern-share
@@ -42,7 +42,7 @@ install: $(APP)
 clean:
 	$(RM) -r build
 
--include $(wildcard build/*.d)
+-include $(CORE:.o=.d) build/main.d build/window.d build/resources.d build/ui.d
 
 build/ui: tests/ui.cpp $(CORE) build/window.o build/resources.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE) build/window.o build/resources.o $(LDFLAGS) $(LDLIBS) -o $@

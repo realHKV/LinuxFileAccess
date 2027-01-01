@@ -1,5 +1,7 @@
 #include "window.h"
-#include "firewall.h"
+#include <QDir>
+#include <QFileInfo>
+#include <algorithm>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -8,6 +10,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDragEnterEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QLabel>
@@ -21,7 +24,6 @@
 #include <QRegularExpressionValidator>
 #include <QScrollArea>
 #include <QSettings>
-#include <QSpinBox>
 #include <QSvgRenderer>
 #include <QVBoxLayout>
 
@@ -162,9 +164,9 @@ QString styles()
         QPushButton#stop:hover { background:#a82a38; }
         QPushButton#icon, QPushButton#link { background:transparent; border:none; color:%6; padding:4px; }
         QPushButton#link { padding:8px; }
-        QPushButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox:focus { border:2px solid #30b89f; }
-        QLineEdit, QSpinBox, QComboBox { background:%8; color:%3; padding:6px 9px; border:1px solid %5; border-radius:8px; min-height:22px; }
-        QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { color:%4; }
+        QPushButton:focus, QComboBox:focus, QLineEdit:focus { border:2px solid #30b89f; }
+        QLineEdit, QComboBox { background:%8; color:%3; padding:6px 9px; border:1px solid %5; border-radius:8px; min-height:22px; }
+        QLineEdit:disabled, QComboBox:disabled:disabled { color:%4; }
         QComboBox { padding-right:26px; }
         QComboBox::drop-down { border:none; width:25px; }
         QComboBox::down-arrow { image:url(:/chevron.svg); width:13px; height:13px; }
@@ -184,7 +186,7 @@ Window::Window(std::function<QList<Network>()> discover)
     setMinimumHeight(620);
     setStyleSheet(styles());
     setAcceptDrops(true);
-    resize(930, 640);
+    resize(950, 658);
     auto outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
@@ -287,20 +289,20 @@ Window::Window(std::function<QList<Network>()> discover)
     image->addWidget(art(":/devices.svg", 260, 115));
     details->addWidget(banner);
     details->addSpacing(2);
-    details->addWidget(label("Connect from Android", 18, true));
-    auto intro = label("Choose SFTP (SSH) in your file manager. LAN / SMB and FTP use different protocols.",
-        14, false, c.muted);
+    details->addWidget(label("Connect a device", 18, true));
+    auto intro = label(
+        "In your device’s file explorer, open LAN / SMB and scan for the PC name below.", 14, false, c.muted);
     intro->setWordWrap(true);
     details->addWidget(intro);
     details->addStretch();
     auto form = new QGridLayout;
     form->setHorizontalSpacing(8);
-    form->setVerticalSpacing(8);
+    form->setVerticalSpacing(12);
     form->setColumnStretch(1, 1);
-    int index = 0;
-    for (auto name : { "Network", "Host", "Port", "Username" }) {
-        form->addWidget(label(name, 14, false, c.muted), index++, 0);
-    }
+    form->addWidget(label("Network", 14, false, c.muted), 0, 0);
+    form->addWidget(label("PC name", 14, false, c.muted), 1, 0);
+    form->addWidget(label("Address", 14, false, c.muted), 2, 0);
+    form->addWidget(label("Username", 14, false, c.muted), 3, 0);
     network = new QComboBox;
     network->setAccessibleName("Local network");
     network->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -309,19 +311,16 @@ Window::Window(std::function<QList<Network>()> discover)
     form->addWidget(network, 0, 1, 1, 2);
     host = label("", 15, true);
     host->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    form->addWidget(host, 1, 1);
+    form->addWidget(host, 2, 1);
     copyHost = iconButton("copy", "Copy host address");
-    form->addWidget(copyHost, 1, 2);
-    port = new QSpinBox;
-    port->setAccessibleName("SFTP port");
-    port->setRange(1024, 65535);
-    port->setValue(QSettings().value("port", 2222).toInt());
-    port->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    port->setMaximumWidth(86);
-    form->addWidget(port, 2, 1);
+    form->addWidget(copyHost, 2, 2);
+    lanName = label("", 16, true, c.accent);
+    lanName->setObjectName("lanName");
+    lanName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addWidget(lanName, 1, 1, 1, 2);
     username = new QLineEdit(QSettings().value("username", "share").toString());
     username->setObjectName("username");
-    username->setAccessibleName("SFTP username");
+    username->setAccessibleName("Sharing username");
     username->setPlaceholderText("Username");
     username->setToolTip("1–32 letters, digits, periods, hyphens or underscores");
     username->setValidator(
@@ -335,15 +334,7 @@ Window::Window(std::function<QList<Network>()> discover)
     details->addStretch();
     auto helpButton = button(" Connection help", "link");
     helpButton->setIcon(symbol("help", c.accent));
-    auto actions = row(4);
-    firewall = button(" Firewall", "link");
-    firewall->setIcon(symbol("shield", c.accent));
-    actions->addStretch();
-    actions->addWidget(firewall);
-    actions->addWidget(helpButton);
-    actions->addStretch();
-    details->addLayout(actions);
-    connect(firewall, &QPushButton::clicked, this, &Window::configureFirewall);
+    details->addWidget(helpButton, 0, Qt::AlignHCenter);
     auto footer = row();
     footer->setContentsMargins(30, 15, 30, 17);
     auto shield = new QLabel;
@@ -374,12 +365,87 @@ Window::Window(std::function<QList<Network>()> discover)
     connect(username, &QLineEdit::textChanged, this, &Window::refreshState);
     connect(password, &QLineEdit::textChanged, this, &Window::refreshState);
     connect(network, &QComboBox::currentIndexChanged, this, &Window::refreshState);
+    smb.changed = [this](const QString &error) {
+        renderFolders();
+        if (!error.isEmpty())
+            message(this, "LAN sharing", error);
+    };
     connect(&timer, &QTimer::timeout, this, &Window::refreshNetworks);
     for (auto path : QSettings().value("folders").toStringList())
         folders.append({ path });
     renderFolders();
     refreshNetworks();
     timer.start(2000);
+}
+
+bool Window::checkSetup(std::function<QStringList()> missing)
+{
+    auto programs = missing();
+    if (programs.isEmpty())
+        return true;
+
+    QDialog dialog(this);
+    dialog.setObjectName("firewallDialog");
+    dialog.setWindowTitle("Lantern Share · Setup");
+    dialog.setMinimumWidth(548);
+    auto box = new QVBoxLayout(&dialog);
+    box->setContentsMargins(24, 24, 24, 24);
+    box->setSpacing(14);
+    box->addWidget(label("Set up LAN sharing", 21, true));
+    auto paragraph = [&](const QString &text) {
+        auto l = label(text, 14, false, c.muted);
+        l->setWordWrap(true);
+        l->setMinimumHeight(l->heightForWidth(dialog.minimumWidth() - 48));
+        box->addWidget(l);
+        return l;
+    };
+    paragraph("Lantern Share needs Samba to share folders, Python 3 to manage the session and PolicyKit to "
+              "ask for administrator access.");
+    auto list = paragraph("Missing programs: " + programs.join(", "));
+    QString command;
+    if (QFileInfo("/usr/bin/apt-get").isExecutable())
+        command = "sudo apt install samba samba-common-bin python3 pkexec";
+    else if (QFileInfo("/usr/bin/pacman").isExecutable())
+        command = "sudo pacman -S --needed samba python polkit";
+    else if (QFileInfo("/usr/bin/dnf").isExecutable())
+        command = "sudo dnf install samba samba-common-tools python3 polkit";
+    if (!command.isEmpty()) {
+        paragraph("Run this command in a terminal, then click Check again.");
+        auto line = new QLineEdit(command);
+        line->setReadOnly(true);
+        line->setCursorPosition(0);
+        line->setAccessibleName("Install command");
+        line->setStyleSheet("font-family:monospace;font-size:12px");
+        auto copy = iconButton("copy", "Copy install command");
+        connect(copy, &QPushButton::clicked, &dialog, [copy, command] { copyText(copy, command); });
+        auto actions = row();
+        actions->addWidget(line, 1);
+        actions->addWidget(copy);
+        box->addLayout(actions);
+    } else {
+        paragraph(
+            "Install the missing programs with your distribution’s package manager, then click Check again.");
+    }
+    paragraph("Lantern Share starts its own Samba session. Some installers start a system server "
+              "automatically. If the port is busy, check your existing services first.");
+    auto actions = row();
+    actions->addStretch();
+    auto quit = button("Quit", "add");
+    auto retry = button("Check again", "primary");
+    actions->addWidget(quit);
+    actions->addWidget(retry);
+    box->addLayout(actions);
+    connect(quit, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(retry, &QPushButton::clicked, &dialog, [&] {
+        programs = missing();
+        if (programs.isEmpty())
+            dialog.accept();
+        else
+            list->setText("Still missing: " + programs.join(", "));
+    });
+    dialog.ensurePolished();
+    dialog.setMinimumHeight(box->totalHeightForWidth(dialog.minimumWidth()));
+    return dialog.exec() == QDialog::Accepted;
 }
 
 void Window::choose()
@@ -391,13 +457,13 @@ void Window::choose()
 
 void Window::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (!server.isListening() && event->mimeData()->hasUrls())
+    if (!smb.running() && event->mimeData()->hasUrls())
         event->acceptProposedAction();
 }
 
 void Window::dropEvent(QDropEvent *event)
 {
-    if (server.isListening())
+    if (smb.running())
         return;
     QStringList paths;
     for (auto url : event->mimeData()->urls()) {
@@ -426,7 +492,7 @@ void Window::addFolders(const QStringList &paths)
 
 void Window::renderFolders()
 {
-    bool live = server.isListening();
+    bool live = smb.running();
     add->setVisible(!folders.isEmpty() && !live);
     heading->setText(
         folders.isEmpty() ? "Shared folders" : QString("Shared folders  ·  %1").arg(folders.size()));
@@ -496,7 +562,7 @@ void Window::refreshNetworks()
     if (networks != available || !network->count()) {
         auto previous = networks.value(network->currentIndex());
         int index = available.indexOf(previous);
-        if (server.isListening() && index == -1) {
+        if (smb.running() && index == -1) {
             stopSharing();
             lost = true;
         }
@@ -525,15 +591,13 @@ void Window::refreshNetworks()
 
 void Window::refreshState()
 {
-    bool live = server.isListening();
+    bool live = smb.running();
     bool valid = password->text().size() >= 10 && !password->text().trimmed().isEmpty();
     const auto net = networks.value(network->currentIndex());
-    firewall->setVisible(FirewallRule::available() && !net.address.isNull());
-    firewall->setEnabled(!changingFirewall);
+    lanName->setText(SmbSession::lanName(net));
     host->setText(net.address.isNull() ? "Unavailable" : net.address.toString());
     copyHost->setEnabled(!net.address.isNull());
     network->setEnabled(!live && !networks.isEmpty());
-    port->setReadOnly(live);
     username->setReadOnly(live);
     password->setReadOnly(live);
     generate->setEnabled(!live);
@@ -542,7 +606,9 @@ void Window::refreshState()
                              : "Enter a password with at least 10 characters.");
     start->setEnabled(
         live || (!folders.isEmpty() && username->hasAcceptableInput() && valid && !net.address.isNull()));
-    status->setText(live ? "●  Sharing on" : "●  Sharing off");
+    status->setText(smb.running() && !smb.ready() ? "●  Starting SMB"
+            : live                                ? "●  Sharing on"
+                                                  : "●  Sharing off");
     status->setStyleSheet("font-weight:600; color:" + (live ? c.accent : c.muted));
     auto kind = live ? "stop" : "primary";
     if (start->objectName() != kind) {
@@ -552,192 +618,145 @@ void Window::refreshState()
         start->style()->unpolish(start);
         start->style()->polish(start);
     }
-    if (live) {
-        note->setText(server.connectionStatus());
+    if (smb.running()) {
+        note->setText(smb.ready() ? "LAN discovery is on  ·  Look for " + lanName->text()
+                    + " under LAN / SMB. Closing this window ends sharing."
+                                  : "Waiting for desktop authorization and Samba startup…");
     } else if (networks.isEmpty())
         note->setText("Connect to a private Wi-Fi or Ethernet network to start sharing.");
     else if (std::any_of(folders.begin(), folders.end(), [](auto &f) { return f.writable; }))
         note->setText("Read & write lets connected devices add, change and delete files in those folders.");
     else
-        note->setText("Local network only   ·   Encrypted transfers   ·   New folders are read-only");
+        note->setText("Trusted LAN only   ·   Password required   ·   New folders are read-only");
 }
 
 void Window::toggle()
 {
-    if (server.isListening())
+    if (smb.running())
         stopSharing();
-    else {
-        QSettings().setValue("port", port->value());
-        QSettings().setValue("username", username->text());
-        const auto error = server.start(networks.value(network->currentIndex()), port->value(),
-            username->text().toUtf8(), password->text().toUtf8(), folders);
-        if (!error.isEmpty())
-            message(this, "Couldn’t start sharing", error);
-        else {
-            const auto rule
-                = FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value());
-            if (rule.port && FirewallRule::available() && FirewallRule::enabled() && !rule.recorded()
-                && !changingFirewall) {
-                renderFolders();
-                configureFirewall();
-                return;
-            }
-        }
-    }
+    else
+        startSharing();
     renderFolders();
 }
 
 void Window::help()
 {
-    QString text = "1. Select folders and start sharing. Keep this window open.\n\n"
-                   "2. On Android, open a file manager with SFTP support. Add a network location and choose "
-                   "SFTP (SSH).\n\n"
-                   "3. Enter the host, port, username and access password from Lantern Share. Use / for the "
-                   "starting path.\n\n"
-                   "4. Compare the server fingerprint before accepting the first connection.\n\n";
-    text += server.isListening() ? server.fingerprint : "Start sharing to see the fingerprint.";
-    text += "\n\nIf the connection fails, check both devices are on the same subnet, the correct network is "
-            "selected, "
-            "and your firewall allows the selected TCP port from your LAN. Guest Wi-Fi may block device "
-            "connections.";
-    QMessageBox dialog(QMessageBox::Information, "Connect from Android", "", QMessageBox::Ok, this);
-    dialog.setTextFormat(Qt::PlainText);
-    dialog.setTextInteractionFlags(Qt::TextSelectableByMouse);
-    dialog.setText(text);
-    dialog.exec();
+    message(this, "Connect a device",
+        "1. Connect both devices to the same trusted local network. Select folders, start sharing and "
+        "approve the system prompt.\n\n"
+        "2. Open LAN or SMB in your device’s file explorer. Scan and select "
+            + lanName->text()
+            + ". Some file explorers show the address instead.\n\n"
+              "3. Sign in as a registered user with the username and access password from Lantern Share. "
+              "Leave the domain blank. Each folder appears as a separate share.\n\n"
+              "Can’t find this PC? Add the server manually using smb://"
+            + host->text()
+            + " on port 445. Check network permissions, firewall rules and Wi-Fi isolation. Use SMB 2 or 3.");
 }
 
 void Window::stopSharing()
 {
-    server.stop();
-    auto error = access.stop();
+    const auto error = smb.stop();
     if (!error.isEmpty())
-        message(this, "Firewall cleanup", error);
+        message(this, "LAN sharing", error);
 }
 
 void Window::closeEvent(QCloseEvent *event)
 {
-    if (changingFirewall) {
-        event->ignore();
-        message(this, "Firewall", "Finish or cancel the authentication prompt first.");
-        return;
-    }
     stopSharing();
     event->accept();
 }
 
-void Window::configureFirewall()
+void Window::startSharing()
 {
-    const auto rule = FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value());
-    if (!rule.port) {
-        message(this, "Firewall", "Select a private Wi-Fi or Ethernet address first.");
+    auto error = SmbSession::check(folders, username->text());
+    if (!error.isEmpty()) {
+        message(this, "LAN sharing", error);
         return;
     }
-    const bool saved = rule.recorded();
-    const bool temporary = access.running();
+    const auto net = networks.value(network->currentIndex());
+    const auto address = net.address.toString();
+    const auto networkRange = QHostAddress::parseSubnet(address + "/" + QString::number(net.prefix));
+    if (net.address.isLoopback() || !net.accepts(net.address) || !net.accepts(networkRange.first)) {
+        message(this, "LAN sharing", "Choose a private Wi-Fi or Ethernet network.");
+        return;
+    }
+
     QDialog dialog(this);
+    const auto subnet = networkRange.first.toString() + "/" + QString::number(net.prefix);
+    dialog.setWindowTitle("Lantern Share · LAN / SMB");
     dialog.setObjectName("firewallDialog");
-    dialog.setWindowTitle("Lantern Share · Firewall");
-    dialog.setMinimumWidth(500);
+    dialog.setMinimumWidth(552);
     auto box = new QVBoxLayout(&dialog);
-    box->setSpacing(14);
     box->setContentsMargins(24, 22, 24, 22);
-    box->addWidget(label("Local network access", 20, true));
-    auto explain = label(
-        QString("The firewall can block your phone before sign-in. This rule lets devices on %1 "
-                "reach %2 on TCP port %3 through %4. They still need your SFTP username and password.")
-            .arg(rule.subnet, rule.address)
-            .arg(rule.port)
-            .arg(rule.interface),
-        14, false, c.muted);
-    explain->setWordWrap(true);
-    box->addWidget(explain);
-    auto keep = new QCheckBox("Keep firewall access after closing");
-    keep->setChecked(saved);
-    box->addWidget(keep);
-    auto hint = label("", 13, false, c.muted);
-    hint->setWordWrap(true);
-    box->addWidget(hint);
-    box->addWidget(label("Administrator commands", 14, true));
-    auto commands = new QPlainTextEdit;
-    commands->setReadOnly(true);
-    commands->setFixedHeight(128);
-    commands->setStyleSheet("background:" + c.subtle + ";border:1px solid " + c.border
-        + ";border-radius:8px;padding:6px;font-family:monospace;font-size:12px;");
-    box->addWidget(commands);
-    auto actions = row();
-    actions->addStretch();
-    auto cancel = button(saved || temporary ? "Close" : "Skip", "add");
-    auto apply = button("", "primary");
-    actions->addWidget(cancel);
-    actions->addWidget(apply);
-    box->addLayout(actions);
-    auto update = [&] {
-        bool persist = keep->isChecked();
-        if (saved) {
-            hint->setText(persist
-                    ? "UFW keeps this rule even when sharing is off. Another program using this "
-                      "port can receive connections. Uncheck this option to remove the saved rule."
-                    : "Remove this saved rule from UFW. If sharing is on, you can allow temporary access "
-                      "again.");
-            commands->setPlainText((persist ? "Saved rule\n" : "Remove saved rule\n") + QString("ufw ")
-                + rule.arguments(!persist).join(' '));
-            apply->setText("Remove rule");
-            apply->setEnabled(!persist);
-        } else if (persist) {
-            hint->setText(
-                "Administrator approval saves a UFW rule across restarts. Other programs on this port "
-                "may be reachable on networks with the same address range. Use Firewall to remove the rule.");
-            commands->setPlainText("ufw " + rule.arguments(false).join(' '));
-            apply->setEnabled(true);
-            apply->setText("Save rule");
-        } else {
-            const auto cmds = access.commands(rule);
-            hint->setText(!server.isListening() ? "Start sharing to allow temporary access. No rule is saved."
-                                                : "Only the firewall helper runs as administrator. It uses a "
-                                                  "shell to add a temporary iptables rule, "
-                                                  "wait for Lantern Share, then remove the rule on stop, "
-                                                  "exit or loss of this network. No rule is saved.");
-            commands->setPlainText(
-                "Add while sharing\n" + cmds.first() + "\n\nRemove on stop\n" + cmds.last());
-            apply->setText(temporary ? "Remove now" : "Allow until stopped");
-            apply->setEnabled(server.isListening());
-        }
+    box->setSpacing(12);
+    auto paragraph = [&](QString text) {
+        auto l = label(text, 14, false, c.muted);
+        l->setWordWrap(true);
+        l->setMinimumHeight(l->heightForWidth(dialog.minimumWidth() - 48));
+        box->addWidget(l);
     };
-    connect(keep, &QCheckBox::toggled, &dialog, update);
+    box->addWidget(label("Make " + lanName->text() + " discoverable?", 19, true));
+    paragraph("Devices on " + subnet
+        + " can find this PC. Sign in with your Lantern Share credentials. Use a trusted network because SMB "
+          "2 transfers can be unencrypted.");
+    box->addWidget(label("Why administrator access is needed", 15, true));
+    paragraph("Python 3 starts a private Samba session on TCP 445 for files and UDP 137–138 for discovery. "
+              "It mounts your selected folders privately and creates a temporary login. Your system Samba "
+              "settings stay unchanged.");
+    QFile config("/etc/ufw/ufw.conf");
+    const bool ufw = config.open(QIODevice::ReadOnly) && config.readAll().split('\n').contains("ENABLED=yes");
+    auto allow = new QCheckBox("Temporarily allow LAN / SMB through UFW");
+    allow->setVisible(ufw);
+    QFile rules("/etc/ufw/user.rules");
+    const auto saved = ufw && rules.open(QIODevice::ReadOnly) ? rules.readAll() : QByteArray();
+    const bool cifs = saved.contains("-A ufw-user-input -p udp -m multiport --dports 137,138 -j ACCEPT")
+        && (saved.contains("-A ufw-user-input -p tcp -m multiport --dports 139,445 -j ACCEPT")
+            || saved.contains("-A ufw-user-input -p tcp --dport 445 -j ACCEPT"));
+    allow->setChecked(ufw && !cifs);
+    box->addWidget(allow);
+    if (ufw) {
+        if (cifs)
+            paragraph("UFW already lists SMB rules. You can leave this unchecked.");
+        paragraph("Optional rules cover " + subnet + " on "
+            + net.interface + ". Stopping or closing removes these rules and stops Samba.");
+    } else
+        paragraph("Stop sharing or close the app to stop Samba. If your firewall blocks discovery, allow the "
+                  "listed ports from your local network.");
+    auto view = new QPlainTextEdit;
+    view->setReadOnly(true);
+    view->setFixedHeight(114);
+    view->setStyleSheet("background:" + c.subtle + ";border:1px solid " + c.border
+        + ";border-radius:8px;padding:6px;font-family:monospace;font-size:12px;");
+    auto describe = [&] {
+        QString text = "pkexec /usr/bin/python3 -I -S -c <built-in helper>\n"
+                       "smbpasswd -c <session>/smb.conf -s -a <desktop user>\n"
+                       "smbd -F --no-process-group -s <session>/smb.conf\n"
+                       "nmbd -F --no-process-group -s <session>/smb.conf";
+        if (allow->isChecked())
+            text += "\niptables -A ufw-user-input on " + net.interface + " from " + subnet + " to " + address
+                + " TCP 445 and UDP 137,138 including UDP broadcasts. Remove with -D at exit.";
+        view->setPlainText(text);
+    };
+    connect(allow, &QCheckBox::toggled, &dialog, describe);
+    describe();
+    box->addWidget(view);
+    auto buttons = row();
+    buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->addStretch();
+    auto cancel = button("Cancel", "add");
+    auto launch = button("Start LAN sharing", "primary");
+    buttons->addWidget(cancel);
+    buttons->addWidget(launch);
+    box->addLayout(buttons);
     connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
-    connect(apply, &QPushButton::clicked, &dialog, &QDialog::accept);
-    cancel->setDefault(true);
-    update();
-    if (dialog.exec() != QDialog::Accepted)
+    connect(launch, &QPushButton::clicked, &dialog, &QDialog::accept);
+    dialog.ensurePolished();
+    dialog.setMinimumHeight(box->totalHeightForWidth(dialog.minimumWidth()));
+    if (dialog.exec() != QDialog::Accepted || networks.value(network->currentIndex()) != net)
         return;
-    if (rule.description()
-        != FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value()).description())
-        return;
-    if (!saved && !keep->isChecked()) {
-        if (!server.isListening())
-            return;
-        if (temporary) {
-            auto error = access.stop();
-            if (!error.isEmpty())
-                message(this, "Firewall", error);
-        } else {
-            access.start(rule, [this](QString error) { message(this, "Firewall", error); });
-        }
-        return;
-    }
-    changingFirewall = true;
-    refreshState();
-    rule.apply(this, saved, [this, saved](QString error) {
-        changingFirewall = false;
-        refreshState();
-        if (error.isEmpty() && access.running())
-            error = access.stop();
-        if (!error.isEmpty())
-            message(this, "Firewall", error);
-        else if (saved && server.isListening())
-            configureFirewall();
-        else
-            message(this, "Firewall", saved ? "Lantern Share’s rule was removed." : "UFW saved the rule.");
-    });
+    QSettings().setValue("username", username->text());
+    error = smb.start(net, folders, username->text(), password->text(), allow->isChecked());
+    if (!error.isEmpty())
+        message(this, "LAN sharing", error);
 }

@@ -2,6 +2,16 @@
 
 The [portable packages workflow](../.github/workflows/portable.yml) builds an x86-64 AppImage from the current checkout and an Arch package from a checksum-pinned source release. It can also be started manually in GitHub Actions. It produces build artifacts without publishing them.
 
+## System requirements and native packages
+
+The Arch recipe and the [Debian, Ubuntu and Fedora packaging script](native.sh) declare the runtime requirements, including Samba, Python 3 and PolicyKit. The build jobs install the packages inside their distribution containers and check the helper programs. The AppImage and raw archives require the host to provide these tools. See the [install guide](../README.md#install).
+
+## Testing
+
+Run `make test` for the offscreen UI, first-run dependency checks and helper input validation. Use `make screenshots` for the sample light and dark views.
+
+Run `make test-smb` as an ordinary Linux user with subordinate UID and GID ranges, user namespaces, iproute2, util-linux, Samba, smbclient and nmblookup. The fixture expects a local account with UID 1000. It creates two isolated virtual network endpoints, private mounts and disposable sample files. When iptables is available it also verifies firewall cleanup in the isolated network. The desktop authorization prompt and actual device discovery require separate checks.
+
 ## AppImage
 
 Build in a clean Debian 12 container with the dependencies listed in the workflow. Run the build and test steps, fetch the pinned runtime, verify its checksum, then run `bash packaging/appimage/build.sh`. The output is `build/portable/Lantern-Share-x86_64.AppImage`.
@@ -26,6 +36,6 @@ For a new upstream release, update `pkgver`, reset `pkgrel` to 1 and verify the 
 
 Neither format registers a persistent updater. The [GitHub releases page](https://github.com/realHKV/LinuxFileAccess/releases) is the update channel.
 
-## Publishing a preview
+## Publishing a release
 
-Tag the tested application commit first. Update the Arch recipe to point to the new tag and add release notes in `packaging/notes/v<VERSION>.md` on main. Wait for both Linux and Portable packages to pass on that same commit. Run **Publish tested preview** manually from Actions on main. It checks the version and tagged source against the build, downloads only the successful main push artifacts, generates SHA-256 checksums and creates a new GitHub prerelease. It never replaces an existing release.
+Tag the tested application commit first. Update the Arch recipe to point to the new tag and add release notes in `packaging/notes/v<VERSION>.md` on main. Wait for both Linux and Portable packages to pass on that same commit. Run **Publish tested release** manually from Actions on main. It checks the version and tagged source against the build, downloads only the successful main push artifacts, generates SHA-256 checksums and creates a new GitHub release. It never replaces an existing release.
