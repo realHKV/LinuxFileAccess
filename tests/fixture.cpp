@@ -1,3 +1,4 @@
+#include "firewall.h"
 #include "server.h"
 #include <QCoreApplication>
 #include <QSocketNotifier>
@@ -13,7 +14,14 @@ int main(int argc, char **argv)
     Network lan { "wlan0", QHostAddress("192.168.3.4"), 24 };
     if (!lan.accepts(QHostAddress("192.168.3.25")) || lan.accepts(QHostAddress("192.168.2.12")))
         return 1;
-    auto error = server.start(local, 0, "fixture-only-123", { { argv[1] }, { argv[2], true } });
+    auto rule = FirewallRule::forNetwork(lan, 2222);
+    if (rule.arguments(false).join(" ")
+            != "allow in on wlan0 from 192.168.3.0/24 to 192.168.3.4 port 2222 proto tcp comment LanternShare"
+        || rule.arguments(true).join(" ")
+            != "delete allow in on wlan0 from 192.168.3.0/24 to 192.168.3.4 port 2222 proto tcp"
+        || FirewallRule::forNetwork(local, 2222).port || FirewallRule::forNetwork(lan, 22).port)
+        return 1;
+    auto error = server.start(local, 0, "phone", "fixture-only-123", { { argv[1] }, { argv[2], true } });
     if (!error.isEmpty()) {
         std::cerr << error.toStdString() << std::endl;
         return 1;

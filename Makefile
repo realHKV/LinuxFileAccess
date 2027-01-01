@@ -5,7 +5,7 @@ CPPFLAGS += -Isrc -DWITH_SERVER $(shell pkg-config --cflags $(PKGS))
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++20 -Wall -Wextra -fPIC -pthread -MMD -MP
 LDLIBS += $(shell pkg-config --libs $(PKGS)) -pthread
-CORE := build/server.o build/share.o
+CORE := build/firewall.o build/server.o build/share.o
 APP := build/lantern-share
 RCC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
 

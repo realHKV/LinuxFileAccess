@@ -35,11 +35,11 @@ with tempfile.TemporaryDirectory() as temp:
         return proc, port, fingerprint
     server, port, fingerprint = start()
 
-    def sftp(commands, success=True, password=env["TEST_PASSWORD"]):
+    def sftp(commands, success=True, password=env["TEST_PASSWORD"], username="phone"):
         result = sp.run(["sftp", "-q", "-oBatchMode=no", "-b", "-", "-F", "/dev/null", "-oStrictHostKeyChecking=accept-new",
                          "-oUserKnownHostsFile=" + str(base / "known_hosts"),
                          "-oNumberOfPasswordPrompts=1", "-oPreferredAuthentications=password",
-                         "-P", port, "share@127.0.0.1"], cwd=base, env=dict(env, TEST_PASSWORD=password),
+                         "-P", port, f"{username}@127.0.0.1"], cwd=base, env=dict(env, TEST_PASSWORD=password),
                         input=commands + "\nbye\n", text=True, capture_output=True, timeout=10)
         if success:
             assert result.returncode == 0, (commands, result)
@@ -48,10 +48,11 @@ with tempfile.TemporaryDirectory() as temp:
         return result.stdout
     try:
         sftp("pwd", False, "wrong")
+        sftp("pwd", False, username="share")
         shell = sp.run(["ssh", "-F", "/dev/null", "-oStrictHostKeyChecking=accept-new",
                         "-oUserKnownHostsFile=" + str(base / "known_hosts"),
                         "-oPreferredAuthentications=password", "-p", port,
-                        "share@127.0.0.1", "echo shell-access"], cwd=base, env=env,
+                        "phone@127.0.0.1", "echo shell-access"], cwd=base, env=env,
                        stdin=sp.DEVNULL, capture_output=True, timeout=8)
         assert shell.returncode and b"shell-access" not in shell.stdout, shell
         listing = sftp("pwd\nls -1 /\nls -1 /Pictures")

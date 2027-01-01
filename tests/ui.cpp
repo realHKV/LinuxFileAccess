@@ -57,6 +57,13 @@ int main(int argc, char **argv)
     QApplication::sendEvent(&w, &drop);
     if (!start->isEnabled())
         return 1;
+    auto user = w.findChild<QLineEdit *>("username");
+    if (!user || user->text() != "share")
+        return 1;
+    user->clear();
+    if (start->isEnabled())
+        return 1;
+    user->setText("phone");
     pass->setText("short");
     if (start->isEnabled())
         return 1;
@@ -67,10 +74,11 @@ int main(int argc, char **argv)
     w.findChild<QSpinBox *>()->setValue(probe.serverPort());
     probe.close();
     start->click();
-    if (start->objectName() != "stop" || !pass->isReadOnly())
+    if (start->objectName() != "stop" || !pass->isReadOnly() || !user->isReadOnly())
         return 1;
     start->click();
-    if (start->objectName() != "primary" || pass->isReadOnly())
+    if (start->objectName() != "primary" || pass->isReadOnly() || user->isReadOnly()
+        || QSettings().value("username").toString() != "phone")
         return 1;
     std::cout << "UI smoke test passed\n";
 }

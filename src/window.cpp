@@ -1,4 +1,5 @@
 #include "window.h"
+#include "firewall.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -13,6 +14,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QRegularExpressionValidator>
 #include <QScrollArea>
 #include <QSettings>
 #include <QSpinBox>
@@ -282,8 +284,8 @@ Window::Window(std::function<QList<Network>()> discover)
     details->addWidget(banner);
     details->addSpacing(2);
     details->addWidget(label("Connect from Android", 18, true));
-    auto intro
-        = label("On the same network, add an SFTP connection in your file manager.", 14, false, c.muted);
+    auto intro = label("Choose SFTP (SSH) in your file manager. LAN / SMB and FTP use different protocols.",
+        14, false, c.muted);
     intro->setWordWrap(true);
     details->addWidget(intro);
     details->addStretch();
@@ -313,7 +315,15 @@ Window::Window(std::function<QList<Network>()> discover)
     port->setButtonSymbols(QAbstractSpinBox::NoButtons);
     port->setMaximumWidth(86);
     form->addWidget(port, 2, 1);
-    form->addWidget(label("share", 15, true), 3, 1);
+    username = new QLineEdit(QSettings().value("username", "share").toString());
+    username->setObjectName("username");
+    username->setAccessibleName("SFTP username");
+    username->setPlaceholderText("Username");
+    username->setToolTip("1–32 letters, digits, periods, hyphens or underscores");
+    username->setValidator(
+        new QRegularExpressionValidator(QRegularExpression("[a-zA-Z0-9_.-]{1,32}"), username));
+    username->setMinimumWidth(90);
+    form->addWidget(username, 3, 1);
     auto copyUser = iconButton("copy", "Copy username");
     form->addWidget(copyUser, 3, 2);
     details->addLayout(form);
@@ -321,13 +331,22 @@ Window::Window(std::function<QList<Network>()> discover)
     details->addStretch();
     auto helpButton = button(" Connection help", "link");
     helpButton->setIcon(symbol("help", c.accent));
-    details->addWidget(helpButton, 0, Qt::AlignHCenter);
+    auto actions = row(4);
+    firewall = button(" Firewall", "link");
+    firewall->setIcon(symbol("shield", c.accent));
+    actions->addStretch();
+    actions->addWidget(firewall);
+    actions->addWidget(helpButton);
+    actions->addStretch();
+    details->addLayout(actions);
+    connect(firewall, &QPushButton::clicked, this, &Window::configureFirewall);
     auto footer = row();
     footer->setContentsMargins(30, 15, 30, 17);
     auto shield = new QLabel;
     shield->setPixmap(symbol("shield", c.accent).pixmap(18));
     footer->addWidget(shield);
     note = label("", 13, false, c.muted);
+    note->setWordWrap(true);
     footer->addWidget(note, 1);
     outer->addLayout(footer);
 
@@ -345,8 +364,10 @@ Window::Window(std::function<QList<Network>()> discover)
         showPassword->setChecked(true);
     });
     connect(copyHost, &QPushButton::clicked, this, [this] { copyText(copyHost, host->text()); });
-    connect(copyUser, &QPushButton::clicked, this, [copyUser] { copyText(copyUser, "share"); });
+    connect(
+        copyUser, &QPushButton::clicked, this, [this, copyUser] { copyText(copyUser, username->text()); });
     connect(helpButton, &QPushButton::clicked, this, &Window::help);
+    connect(username, &QLineEdit::textChanged, this, &Window::refreshState);
     connect(password, &QLineEdit::textChanged, this, &Window::refreshState);
     connect(network, &QComboBox::currentIndexChanged, this, &Window::refreshState);
     connect(&timer, &QTimer::timeout, this, &Window::refreshNetworks);
@@ -503,16 +524,20 @@ void Window::refreshState()
     bool live = server.isListening();
     bool valid = password->text().size() >= 10 && !password->text().trimmed().isEmpty();
     const auto net = networks.value(network->currentIndex());
+    firewall->setVisible(FirewallRule::available() && !net.address.isNull());
+    firewall->setEnabled(!changingFirewall);
     host->setText(net.address.isNull() ? "Unavailable" : net.address.toString());
     copyHost->setEnabled(!net.address.isNull());
     network->setEnabled(!live && !networks.isEmpty());
     port->setReadOnly(live);
+    username->setReadOnly(live);
     password->setReadOnly(live);
     generate->setEnabled(!live);
-    accessHint->setText(live ? "Stop sharing to change your password or folders."
+    accessHint->setText(live ? "Stop sharing to change your login or folders."
             : valid          ? "Use this password or set your own. It resets when you quit."
                              : "Enter a password with at least 10 characters.");
-    start->setEnabled(live || (!folders.isEmpty() && valid && !net.address.isNull()));
+    start->setEnabled(
+        live || (!folders.isEmpty() && username->hasAcceptableInput() && valid && !net.address.isNull()));
     status->setText(live ? "●  Sharing on" : "●  Sharing off");
     status->setStyleSheet("font-weight:600; color:" + (live ? c.accent : c.muted));
     auto kind = live ? "stop" : "primary";
@@ -524,10 +549,7 @@ void Window::refreshState()
         start->style()->polish(start);
     }
     if (live) {
-        int n = server.active();
-        note->setText(QString("%1 active %2  ·  Closing Lantern Share disconnects all devices.")
-                .arg(n)
-                .arg(n == 1 ? "connection" : "connections"));
+        note->setText(server.connectionStatus());
     } else if (networks.isEmpty())
         note->setText("Connect to a private Wi-Fi or Ethernet network to start sharing.");
     else if (std::any_of(folders.begin(), folders.end(), [](auto &f) { return f.writable; }))
@@ -542,10 +564,21 @@ void Window::toggle()
         server.stop();
     else {
         QSettings().setValue("port", port->value());
-        const auto error = server.start(
-            networks.value(network->currentIndex()), port->value(), password->text().toUtf8(), folders);
+        QSettings().setValue("username", username->text());
+        const auto error = server.start(networks.value(network->currentIndex()), port->value(),
+            username->text().toUtf8(), password->text().toUtf8(), folders);
         if (!error.isEmpty())
             message(this, "Couldn’t start sharing", error);
+        else {
+            const auto rule
+                = FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value());
+            if (rule.port && FirewallRule::available() && FirewallRule::enabled() && !rule.recorded()
+                && !changingFirewall) {
+                renderFolders();
+                configureFirewall();
+                return;
+            }
+        }
     }
     renderFolders();
 }
@@ -568,4 +601,40 @@ void Window::help()
     dialog.setTextInteractionFlags(Qt::TextSelectableByMouse);
     dialog.setText(text);
     dialog.exec();
+}
+
+void Window::configureFirewall()
+{
+    auto rule = FirewallRule::forNetwork(networks.value(network->currentIndex()), port->value());
+    if (!rule.port) {
+        message(this, "Firewall", "Select a private Wi-Fi or Ethernet address first.");
+        return;
+    }
+    const bool remove = rule.recorded();
+    QMessageBox dialog(QMessageBox::Question, "Local network firewall", "", QMessageBox::NoButton, this);
+    dialog.setTextFormat(Qt::PlainText);
+    dialog.setText(remove ? "Remove this Lantern Share rule from UFW?" : "Allow connections through UFW?");
+    dialog.setInformativeText(rule.description()
+        + (remove ? "\n\nYour devices may no longer be able to connect."
+                  : "\n\nOnly approve this on a trusted network. The rule stays in effect after you quit, "
+                    "including on other networks with the same address range. Use Firewall to remove it."));
+    dialog.setDetailedText("ufw " + rule.arguments(remove).join(' '));
+    auto apply = dialog.addButton(remove ? "Remove rule" : "Allow on LAN", QMessageBox::AcceptRole);
+    auto cancel = dialog.addButton(remove ? "Keep rule" : "Skip", QMessageBox::RejectRole);
+    dialog.setDefaultButton(cancel);
+    dialog.exec();
+    if (dialog.clickedButton() != apply)
+        return;
+    changingFirewall = true;
+    refreshState();
+    rule.apply(this, remove, [this, remove](QString error) {
+        changingFirewall = false;
+        refreshState();
+        if (!error.isEmpty())
+            message(this, "Firewall", error);
+        else
+            message(this, "Firewall",
+                remove ? "Lantern Share’s rule was removed."
+                       : "The UFW rule was saved. Connect using SFTP (SSH) on your phone.");
+    });
 }

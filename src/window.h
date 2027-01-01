@@ -15,9 +15,9 @@ class Window : public QWidget {
     QList<Network> networks;
     QComboBox *network;
     QSpinBox *port;
-    QLineEdit *password;
+    QLineEdit *username, *password;
     QLabel *status, *host, *note, *heading, *accessHint;
-    QPushButton *start, *add, *generate, *showPassword, *copyHost;
+    QPushButton *firewall, *start, *add, *generate, *showPassword, *copyHost;
     QScrollArea *items;
     QWidget *empty;
     QTimer timer;
@@ -28,6 +28,8 @@ class Window : public QWidget {
     void choose();
     void addFolders(const QStringList &paths);
     void help();
+    void configureFirewall();
+    bool changingFirewall = false;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 

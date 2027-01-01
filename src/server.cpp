@@ -116,16 +116,20 @@ struct Server::Connection {
     std::atomic_bool active = false, finished = false;
     bool authenticated = false, ready = false;
     int failures = 0;
+    std::atomic<Attempt> &attempt;
+    const QByteArray &username;
     const QByteArray &secret;
     const Roots &roots;
     const auto static constexpr loginLimit = 30s;
     std::chrono::steady_clock::time_point created = std::chrono::steady_clock::now();
     std::thread thread;
 
-    Connection(int fd, const QByteArray &password, const Roots &folders)
+    Connection(int fd, Server &server)
         : control(dup(fd))
-        , secret(password)
-        , roots(folders)
+        , attempt(server.lastAttempt)
+        , username(server.username)
+        , secret(server.password)
+        , roots(server.roots)
     {
     }
     ~Connection()
@@ -139,12 +143,13 @@ struct Server::Connection {
     static int login(ssh_session, const char *user, const char *pass, void *ctx)
     {
         auto &c = *static_cast<Connection *>(ctx);
-        if (c.failures < 3 && user && pass && !strcmp(user, "share")
-            && strlen(pass) == size_t(c.secret.size())
+        if (c.failures < 3 && user && pass && c.username == user && strlen(pass) == size_t(c.secret.size())
             && !CRYPTO_memcmp(pass, c.secret.constData(), c.secret.size())) {
+            c.attempt = Attempt::Authorized;
             c.authenticated = true;
             return SSH_AUTH_SUCCESS;
         }
+        c.attempt = Attempt::Rejected;
         ++c.failures;
         std::this_thread::sleep_for(350ms);
         return SSH_AUTH_DENIED;
@@ -180,8 +185,11 @@ struct Server::Connection {
         ssh_callbacks_init(&auth);
         ssh_set_server_callbacks(session, &auth);
         ssh_set_auth_methods(session, SSH_AUTH_METHOD_PASSWORD);
-        if (ssh_handle_key_exchange(session) != SSH_OK)
+        if (ssh_handle_key_exchange(session) != SSH_OK) {
+            attempt = Attempt::Unsupported;
             return;
+        }
+        attempt = Attempt::Login;
         auto event = ssh_event_new();
         if (!event)
             return;
@@ -195,6 +203,7 @@ struct Server::Connection {
         ssh_event_free(event);
         if (ready && authenticated) {
             active = true;
+            attempt = Attempt::Connected;
             serveFiles(session, channel, roots);
             // Complete the SSH channel handshake before disconnecting the transport.
             if (ssh_channel_is_open(channel) && ssh_channel_is_eof(channel)) {
@@ -221,10 +230,12 @@ Server::~Server()
     stop();
 }
 
-QString Server::start(
-    const Network &net, quint16 port, const QByteArray &secret, const QList<Folder> &folders)
+QString Server::start(const Network &net, quint16 port, const QByteArray &user, const QByteArray &secret,
+    const QList<Folder> &folders)
 {
     stop();
+    if (user.isEmpty() || user.size() > 32 || user.contains('\0'))
+        return "Choose a username between 1 and 32 characters.";
     if (secret.size() < 10 || secret.contains('\0'))
         return "Use at least 10 characters for your password.";
     if (!net.accepts(net.address))
@@ -247,7 +258,9 @@ QString Server::start(
         return error;
     }
     network = net;
+    username = user;
     password = secret;
+    lastAttempt = Attempt::None;
     if (!listen(net.address, port)) {
         auto error = errorString();
         stop();
@@ -264,9 +277,14 @@ void Server::incomingConnection(qintptr fd)
     sockaddr_in peer { };
     socklen_t len = sizeof peer;
     if (clients.size() >= 12 || getpeername(fd, reinterpret_cast<sockaddr *>(&peer), &len)
-        || peer.sin_family != AF_INET || !network.accepts(QHostAddress(ntohl(peer.sin_addr.s_addr))))
+        || peer.sin_family != AF_INET)
         return;
-    auto c = std::make_unique<Connection>(fd, password, roots);
+    if (!network.accepts(QHostAddress(ntohl(peer.sin_addr.s_addr)))) {
+        lastAttempt = Attempt::Outside;
+        return;
+    }
+    lastAttempt = Attempt::Handshake;
+    auto c = std::make_unique<Connection>(fd, *this);
     if (!c->session || c->control.fd < 0)
         return;
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
@@ -277,6 +295,34 @@ void Server::incomingConnection(qintptr fd)
         ptr->finished = true;
     });
     clients.push_back(std::move(c));
+}
+
+QString Server::connectionStatus() const
+{
+    const auto count = active();
+    if (count)
+        return QString("%1 active SFTP %2  ·  Closing the window disconnects all devices.")
+            .arg(count)
+            .arg(count == 1 ? "connection" : "connections");
+    switch (lastAttempt.load()) {
+    case Attempt::None:
+        return "Waiting for a device. If nothing changes, check Wi-Fi and your firewall.";
+    case Attempt::Handshake:
+        return "Device reached Lantern Share. Waiting for an SSH handshake.";
+    case Attempt::Unsupported:
+        return "SSH handshake failed. Choose SFTP in your file manager and check its SSH support.";
+    case Attempt::Login:
+        return "SSH reached the login step. Check the fingerprint and use password authentication.";
+    case Attempt::Rejected:
+        return "Login rejected. Check the username and password saved on the device.";
+    case Attempt::Authorized:
+        return "Login accepted. The device hasn’t opened an SFTP session.";
+    case Attempt::Connected:
+        return "Last SFTP session ended. Ready for the next connection.";
+    case Attempt::Outside:
+        return "Connection blocked. The device is outside the selected subnet.";
+    }
+    return { };
 }
 
 int Server::active() const

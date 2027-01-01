@@ -2,6 +2,7 @@
 #include "share.h"
 #include <QTcpServer>
 #include <QTimer>
+#include <atomic>
 #include <libssh/server.h>
 
 struct Network {
@@ -18,7 +19,9 @@ class Server final : public QTcpServer {
     ssh_bind listener = nullptr;
     Roots roots;
     Network network;
-    QByteArray password;
+    enum class Attempt { None, Handshake, Unsupported, Login, Rejected, Authorized, Connected, Outside };
+    std::atomic<Attempt> lastAttempt = Attempt::None;
+    QByteArray username, password;
     std::vector<std::unique_ptr<Connection>> clients;
     QTimer cleanup;
     void reap();
@@ -28,7 +31,9 @@ public:
     QString fingerprint;
     explicit Server(QObject *parent = nullptr);
     ~Server() override;
-    QString start(const Network &net, quint16 port, const QByteArray &secret, const QList<Folder> &folders);
+    QString start(const Network &net, quint16 port, const QByteArray &user, const QByteArray &secret,
+        const QList<Folder> &folders);
+    QString connectionStatus() const;
     void stop();
     int active() const;
 };
