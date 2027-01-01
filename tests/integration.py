@@ -36,15 +36,15 @@ with tempfile.TemporaryDirectory() as temp:
     server, port, fingerprint = start()
 
     def sftp(commands, success=True, password=env["TEST_PASSWORD"]):
-        result = sp.run(["sftp", "-q", "-F", "/dev/null", "-oStrictHostKeyChecking=accept-new",
+        result = sp.run(["sftp", "-q", "-oBatchMode=no", "-b", "-", "-F", "/dev/null", "-oStrictHostKeyChecking=accept-new",
                          "-oUserKnownHostsFile=" + str(base / "known_hosts"),
                          "-oNumberOfPasswordPrompts=1", "-oPreferredAuthentications=password",
                          "-P", port, "share@127.0.0.1"], cwd=base, env=dict(env, TEST_PASSWORD=password),
                         input=commands + "\nbye\n", text=True, capture_output=True, timeout=10)
         if success:
-            assert not result.returncode and not result.stderr, (commands, result)
+            assert result.returncode == 0, (commands, result)
         else:
-            assert result.returncode or result.stderr, (commands, result)
+            assert result.returncode != 0, (commands, result)
         return result.stdout
     try:
         sftp("pwd", False, "wrong")

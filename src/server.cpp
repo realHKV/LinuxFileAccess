@@ -196,6 +196,12 @@ struct Server::Connection {
         if (ready && authenticated) {
             active = true;
             serveFiles(session, channel, roots);
+            // Complete the SSH channel handshake before disconnecting the transport.
+            if (ssh_channel_is_open(channel) && ssh_channel_is_eof(channel)) {
+                ssh_channel_send_eof(channel);
+                ssh_channel_request_send_exit_status(channel, 0);
+                ssh_channel_close(channel);
+            }
         }
         if (channel)
             ssh_channel_free(channel);

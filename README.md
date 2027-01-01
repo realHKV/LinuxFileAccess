@@ -26,7 +26,28 @@ This is an early public preview. Use it on trusted networks with files you have 
 
 ## Install
 
-Build from source with a C++20 compiler, Qt 6.4 or newer, libssh with server support, OpenSSL, GNU Make and a Linux kernel with `openat2` (5.6+). Install the dependencies for your distribution first.
+### Download for x86-64
+
+Choose your distribution in [Releases](https://github.com/realHKV/LinuxFileAccess/releases). Extract the archive, open the extracted folder and launch `bin/lantern-share`. The builds use system libraries. If the desktop does not already have them, install the runtime dependencies listed below.
+
+| Distribution | Runtime packages |
+| --- | --- |
+| CachyOS / Arch Linux | `qt6-base qt6-svg libssh openssl` |
+| Debian 12 | `libqt6widgets6 libqt6network6 libqt6svg6 qt6-qpa-plugins libssh-4 libssl3` |
+| Ubuntu 24.04 | `libqt6widgets6t64 libqt6network6t64 libqt6svg6 qt6-qpa-plugins libssh-4 libssl3t64` |
+| Fedora | `qt6-qtbase-gui qt6-qtsvg libssh openssl-libs` |
+
+For a menu shortcut, run these commands from the extracted folder with `~/.local/bin` on your PATH.
+
+```sh
+install -Dm755 bin/lantern-share ~/.local/bin/lantern-share
+install -Dm644 share/applications/lantern-share.desktop ~/.local/share/applications/lantern-share.desktop
+install -Dm644 share/icons/hicolor/scalable/apps/lantern-share.svg ~/.local/share/icons/hicolor/scalable/apps/lantern-share.svg
+```
+
+### Build from source
+
+For other Linux distributions or architectures, build from source with a C++20 compiler, Qt 6.4 or newer, libssh with server support, OpenSSL, GNU Make and a Linux kernel with `openat2` (5.6+). Install the dependencies for your distribution first.
 
 <details open>
 <summary><strong>CachyOS / Arch Linux</strong></summary>

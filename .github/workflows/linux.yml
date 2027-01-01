@@ -7,7 +7,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['ubuntu:24.04', 'debian:bookworm', 'fedora:latest', 'archlinux:base']
+        include:
+          - image: ubuntu:24.04
+            target: ubuntu-24.04
+          - image: debian:bookworm
+            target: debian-12
+          - image: fedora:latest
+            target: fedora
+          - image: archlinux:base
+            target: arch
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -17,9 +25,9 @@ jobs:
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates g++ make pkg-config qt6-base-dev qt6-svg-dev libssh-dev libssl-dev openssh-client python3 desktop-file-utils
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates tar gzip g++ make pkg-config qt6-base-dev qt6-svg-dev libssh-dev libssl-dev openssh-client python3 desktop-file-utils
           elif command -v dnf >/dev/null; then
-            dnf install -y git gcc-c++ make pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel libssh-devel openssl-devel openssh-clients python3 desktop-file-utils
+            dnf install -y tar gzip git gcc-c++ make pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel libssh-devel openssl-devel openssh-clients python3 desktop-file-utils
           else
             pacman -Syu --needed --noconfirm git gcc make pkgconf qt6-base qt6-svg libssh openssl openssh python desktop-file-utils
           fi
@@ -32,3 +40,17 @@ jobs:
           make -j2 test
           make install DESTDIR="$PWD/build/stage" PREFIX=/usr
           desktop-file-validate build/stage/usr/share/applications/lantern-share.desktop
+      - name: Bundle tested executable and desktop files
+        run: |
+          name=lantern-share-${{ matrix.target }}-x86_64
+          mv build/stage/usr "build/$name"
+          strip "build/$name/bin/lantern-share"
+          QT_QPA_PLATFORM=offscreen "build/$name/bin/lantern-share" --version
+          cp README.md SECURITY.md "build/$name/"
+          cp /etc/os-release "build/$name/build-os.txt"
+          tar -C build -czf "build/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lantern-share-${{ matrix.target }}-x86_64
+          path: build/*.tar.gz
+          if-no-files-found: error
