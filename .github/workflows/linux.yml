@@ -40,6 +40,9 @@ jobs:
           make -j2 test
           make install DESTDIR="$PWD/build/stage" PREFIX=/usr
           desktop-file-validate build/stage/usr/share/applications/lantern-share.desktop
+          for size in 16 22 24 32 48 64 96 128 256 512; do
+            test -s "build/stage/usr/share/icons/hicolor/${size}x${size}/apps/lantern-share.png"
+          done
       - name: Build and install native package with runtime dependencies
         if: matrix.target != 'arch'
         run: bash packaging/native.sh "${{ matrix.target }}"

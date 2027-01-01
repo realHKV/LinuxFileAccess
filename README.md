@@ -4,7 +4,7 @@
 <h1 align="center">Lantern Share</h1>
 <p align="center"><strong>Open Linux folders in your device’s file explorer over the local network.</strong></p>
 <p align="center">
-  <a href="https://github.com/realHKV/LinuxFileAccess/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Download-v0.2.0-007569?style=flat-square" alt="Download version 0.2.0"></a>
+  <a href="https://github.com/realHKV/LinuxFileAccess/releases/tag/v0.2.1"><img src="https://img.shields.io/badge/Download-v0.2.1-007569?style=flat-square" alt="Download version 0.2.1"></a>
   <a href="https://github.com/realHKV/LinuxFileAccess/actions/workflows/linux.yml"><img src="https://github.com/realHKV/LinuxFileAccess/actions/workflows/linux.yml/badge.svg?branch=main" alt="Linux build and tests"></a>
 </p>
 <p align="center">
@@ -31,10 +31,10 @@ Drag folders into Lantern Share, click **Start sharing**, then scan for your PC 
 
 | Linux desktop · x86-64 | Download | Install |
 | --- | --- | --- |
-| CachyOS / Arch | [Arch package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.0/lantern-share-0.2.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U ./lantern-share-0.2.0-1-x86_64.pkg.tar.zst` |
-| Debian 12 | [Debian package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.0/lantern-share-0.2.0-debian-12_amd64.deb) | `sudo apt install ./lantern-share-0.2.0-debian-12_amd64.deb` |
-| Ubuntu 24.04 | [Ubuntu package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.0/lantern-share-0.2.0-ubuntu-24.04_amd64.deb) | `sudo apt install ./lantern-share-0.2.0-ubuntu-24.04_amd64.deb` |
-| Fedora | [RPM package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.0/lantern-share-0.2.0-1.x86_64.rpm) | `sudo dnf install ./lantern-share-0.2.0-1.x86_64.rpm` |
+| CachyOS / Arch | [Arch package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.1/lantern-share-0.2.1-1-x86_64.pkg.tar.zst) | `sudo pacman -U ./lantern-share-0.2.1-1-x86_64.pkg.tar.zst` |
+| Debian 12 | [Debian package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.1/lantern-share-0.2.1-debian-12_amd64.deb) | `sudo apt install ./lantern-share-0.2.1-debian-12_amd64.deb` |
+| Ubuntu 24.04 | [Ubuntu package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.1/lantern-share-0.2.1-ubuntu-24.04_amd64.deb) | `sudo apt install ./lantern-share-0.2.1-ubuntu-24.04_amd64.deb` |
+| Fedora | [RPM package](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.1/lantern-share-0.2.1-1.x86_64.rpm) | `sudo dnf install ./lantern-share-0.2.1-1.x86_64.rpm` |
 
 Launch **Lantern Share** from your applications menu. It checks for missing programs before showing the folder picker. Some distributions start a system Samba server during installation. Lantern Share runs its own session and leaves existing services alone. If a port is busy, see [troubleshooting](#troubleshooting).
 
@@ -50,14 +50,14 @@ Launch **Lantern Share** from your applications menu. It checks for missing prog
 
 On other distributions, check that `smbd`, `nmbd`, `smbpasswd`, `python3` and `pkexec` are installed.
 
-[Download the x86-64 AppImage](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.0/Lantern-Share-x86_64.AppImage), allow it to run as a program in file properties and double-click it. From a terminal, use
+[Download the x86-64 AppImage](https://github.com/realHKV/LinuxFileAccess/releases/download/v0.2.1/Lantern-Share-x86_64.AppImage), allow it to run as a program in file properties and double-click it. From a terminal, use
 
 ```sh
 chmod +x Lantern-Share-x86_64.AppImage
 ./Lantern-Share-x86_64.AppImage
 ```
 
-The image targets glibc 2.36 or newer. If FUSE is unavailable, use `./Lantern-Share-x86_64.AppImage --appimage-extract-and-run`. [Checksums and native archives](https://github.com/realHKV/LinuxFileAccess/releases/tag/v0.2.0) are available for manual installation. Archives also require system Qt 6 and Qt SVG.
+The image targets glibc 2.36 or newer. If FUSE is unavailable, use `./Lantern-Share-x86_64.AppImage --appimage-extract-and-run`. [Checksums and native archives](https://github.com/realHKV/LinuxFileAccess/releases/tag/v0.2.1) are available for manual installation. Archives also require system Qt 6 and Qt SVG.
 
 ## Connect a device
 

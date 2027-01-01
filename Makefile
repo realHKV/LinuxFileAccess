@@ -18,7 +18,7 @@ build:
 build/%.o: src/%.cpp | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
-build/resources.cpp: assets/assets.qrc src/smb_session.py $(wildcard assets/*.svg) | build
+build/resources.cpp: assets/assets.qrc src/smb_session.py assets/icons/256.png $(wildcard assets/*.svg) | build
 	$(RCC) $< -o $@
 
 build/resources.o: build/resources.cpp
@@ -37,6 +37,10 @@ test-smb:
 install: $(APP)
 	install -Dm755 $(APP) $(DESTDIR)$(PREFIX)/bin/lantern-share
 	install -Dm644 assets/lantern-share.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/lantern-share.svg
+	@set -e; for icon in assets/icons/*.png; do \
+		size=$${icon##*/}; size=$${size%.png}; \
+		install -Dm644 "$$icon" "$(DESTDIR)$(PREFIX)/share/icons/hicolor/$${size}x$${size}/apps/lantern-share.png"; \
+	done
 	install -Dm644 assets/lantern-share.desktop $(DESTDIR)$(PREFIX)/share/applications/lantern-share.desktop
 
 clean:

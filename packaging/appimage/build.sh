@@ -10,7 +10,8 @@ make install PREFIX=/usr DESTDIR="$app"
 strip "$app/usr/bin/lantern-share"
 install -m755 packaging/appimage/AppRun "$app/"
 install -m644 assets/lantern-share.{desktop,svg} "$app/"
-ln -s lantern-share.svg "$app/.DirIcon"
+install -m644 assets/icons/256.png "$app/lantern-share.png"
+ln -s lantern-share.png "$app/.DirIcon"
 printf '[Paths]\nPrefix=..\nPlugins=plugins\n' > "$app/usr/bin/qt.conf"
 
 plugins=$(qmake6 -query QT_INSTALL_PLUGINS)

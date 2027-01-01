@@ -10,14 +10,15 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName("lantern-share");
     QApplication::setApplicationDisplayName("Lantern Share");
-    QApplication::setApplicationVersion("0.2.0");
+    QApplication::setApplicationVersion("0.2.1");
     QCommandLineParser parser;
     parser.setApplicationDescription("Share selected Linux folders over SMB on your local network.");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.process(app);
     QApplication::setDesktopFileName("lantern-share");
-    QApplication::setWindowIcon(QIcon(":/lantern-share.svg"));
+    // Supply the desktop icon name to Wayland and a raster fallback for standalone launches.
+    QApplication::setWindowIcon(QIcon::fromTheme("lantern-share", QIcon(":/icons/256.png")));
     Window window;
     if (!window.checkSetup())
         return 0;

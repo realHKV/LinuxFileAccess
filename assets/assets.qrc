@@ -1,5 +1,6 @@
 <RCC><qresource prefix="/">
 <file>lantern-share.svg</file>
+<file>icons/256.png</file>
 <file>folder.svg</file>
 <file>devices.svg</file>
 <file alias="smb_session.py">../src/smb_session.py</file>

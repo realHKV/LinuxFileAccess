@@ -18,4 +18,5 @@ cp -a %{stagedir}/usr %{buildroot}/
 %{_bindir}/lantern-share
 %{_datadir}/applications/lantern-share.desktop
 %{_datadir}/icons/hicolor/scalable/apps/lantern-share.svg
+%{_datadir}/icons/hicolor/*/apps/lantern-share.png
 %{_docdir}/lantern-share

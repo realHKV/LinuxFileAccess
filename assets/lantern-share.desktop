@@ -8,3 +8,4 @@ Terminal=false
 Categories=Network;FileTransfer;
 Keywords=SMB;Samba;LAN;WiFi;Folders;File sharing;
 StartupNotify=true
+StartupWMClass=lantern-share

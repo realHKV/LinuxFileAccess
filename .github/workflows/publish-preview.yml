@@ -58,5 +58,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" --verify-tag --latest \
-            --title "Lantern Share $VERSION · LAN sharing" \
+            --title "Lantern Share $VERSION · Desktop icon fix" \
             --notes-file "packaging/notes/v$VERSION.md" release/*

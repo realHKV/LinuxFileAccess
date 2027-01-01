@@ -89,6 +89,8 @@ jobs:
           done
           WAYLAND_DISPLAY=wayland-test QT_QPA_PLATFORM=wayland ./Lantern-Share-x86_64.AppImage --appimage-extract-and-run --version
           ./Lantern-Share-x86_64.AppImage --appimage-extract >/dev/null
+          test -s squashfs-root/.DirIcon
+          test -s squashfs-root/lantern-share.png
           export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
           export QT_PLUGIN_PATH="$PWD/squashfs-root/usr/plugins"
           xvfb-run -a timeout 20 ./ui
@@ -110,6 +112,7 @@ jobs:
           cd /home/builder
           runuser -u builder -- env MAKEFLAGS=-j2 makepkg --clean --noconfirm
           pacman -U --noconfirm lantern-share-[0-9]*.pkg.tar.zst
+          test -s /usr/share/icons/hicolor/48x48/apps/lantern-share.png
           for tool in smbd nmbd smbpasswd pkexec python3; do command -v "$tool"; done
           QT_QPA_PLATFORM=offscreen /usr/bin/lantern-share --version
           cp lantern-share-[0-9]*.pkg.tar.zst "$GITHUB_WORKSPACE/"
